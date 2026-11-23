@@ -1,0 +1,2 @@
+{"dsp_alone": 2.909, "init_model_on_input": 2.1332}
+{"step": 500, "loss": 0.0266, "val_noisex": 2.158, "best": 2.158, "dsp_alone": 2.909}

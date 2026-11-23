@@ -1,0 +1,8 @@
+validation: 164 files in 355s; matched 0.85, mean coverage 0.805
+ref_new    3.7756
+y1_new     3.4577
+dsp        2.1799
+                  ref_new  y1_new    dsp
+noise_collection                        
+NOISEX-92           2.728   2.005  2.108
+Nonspeech           4.262   4.132  2.213

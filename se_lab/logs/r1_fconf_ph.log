@@ -1,0 +1,15 @@
+{"model": "fconf", "kw": "{\"n_fft\":512,\"hop\":256,\"d\":256,\"layers\":4,\"phase\":true}", "threads": 4, "steps": 12000, "max_hours": 48.0, "val_every": 1000, "batch": 8, "seg": 2.0, "lr": 0.001, "lr_end": 0.03, "warm": 0.02, "wd": 0.01, "dm": 0.75, "snr_jitter": 2.5, "gain_db": 6.0, "alpha": 0.3, "ema": 0.999, "metric": 0.0, "metric_from": 0, "d_lr": 0.0005, "init": "", "seed": 0, "pesq_procs": 6, "out": "runs/r1_fconf_ph", "params": 7147268}
+{"step": 1000, "hours": 0.206, "loss": 0.03081, "val_pesq": 1.7729, "best": 1.7729, "lr": 0.0009900644481643992, "s_per_step": 0.754}
+{"step": 2000, "hours": 0.402, "loss": 0.0256, "val_pesq": 1.9866, "best": 1.9866, "lr": 0.0009474318827362167, "s_per_step": 0.718}
+{"step": 3000, "hours": 0.711, "loss": 0.02407, "val_pesq": 2.0814, "best": 2.0814, "lr": 0.0008741219217501769, "s_per_step": 1.139}
+{"step": 4000, "hours": 1.009, "loss": 0.0234, "val_pesq": 2.164, "best": 2.164, "lr": 0.0007753352887451397, "s_per_step": 1.093}
+{"step": 5000, "hours": 1.513, "loss": 0.02256, "val_pesq": 2.2819, "best": 2.2819, "lr": 0.0006580800623052944, "s_per_step": 60.563}
+{"step": 6000, "hours": 1.825, "loss": 0.02192, "val_pesq": 2.3121, "best": 2.3121, "lr": 0.0005306745119808898, "s_per_step": 1.138}
+{"step": 7000, "hours": 2.197, "loss": 0.02152, "val_pesq": 2.351, "best": 2.351, "lr": 0.00040215698720822855, "s_per_step": 1.476}
+{"step": 8000, "hours": 2.405, "loss": 0.02095, "val_pesq": 2.3876, "best": 2.3876, "lr": 0.0002816447226338891, "s_per_step": 0.761}
+{"step": 9000, "hours": 2.746, "loss": 0.02082, "val_pesq": 2.4224, "best": 2.4224, "lr": 0.0001776870471984837, "s_per_step": 1.237}
+{"resumed_from_step": 9000, "best": 2.4223651580694243}
+{"step": 10000, "hours": 3.031, "loss": 0.02039, "val_pesq": 2.4527, "best": 2.4527, "lr": 9.765888134133766e-05, "s_per_step": 1.04}
+{"step": 11000, "hours": 3.202, "loss": 0.02033, "val_pesq": 2.4642, "best": 2.4642, "lr": 4.7237548585025586e-05, "s_per_step": 0.629}
+{"step": 12000, "hours": 3.318, "loss": 0.02014, "val_pesq": 2.4627, "best": 2.4642, "lr": 3.0000017306005693e-05, "s_per_step": 0.426}
+{"done": true, "best": 2.464201924277515, "steps": 12000}

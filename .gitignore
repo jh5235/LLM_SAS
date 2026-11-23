@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.cache/
+runs/*/ckpt.pt
+input/
+output/
+val_out/

@@ -1,0 +1,7 @@
+mode: independent (each file alone); signal processing only
+repeated noise found in 32/164 files (inside each file only), 17s
+Done: 164 WAV files -> /mnt/c/Users/jwoo4/Yonsei/신호및시스템/CPU/se_lab/analysis/final_ind_val (114s)
+
+real	2m16.528s
+user	4m48.129s
+sys	0m8.509s

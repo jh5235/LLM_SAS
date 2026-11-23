@@ -1,0 +1,13 @@
+{
+ "model": "fconf",
+ "kw": "{\"n_fft\":512,\"hop\":256,\"d\":256,\"layers\":4,\"phase\":true}",
+ "params": 7147268,
+ "seed": 0,
+ "steps": 4000,
+ "lr": 0.0003,
+ "batch": 8,
+ "seg": 2.0,
+ "collection": "NOISEX-92",
+ "target_shape": 1,
+ "init": "runs/r1_fconf_ph/best.pt"
+}

@@ -1,0 +1,8 @@
+[1/3] per-file DSP: 164 files (93s)
+[2/3] template matching: 139/164 files matched (349s)
+[3/3] DL gain refinement + template output: 134 files (429s)
+done: 164 files -> analysis/pkg_val_out (435s)
+
+real	7m21.241s
+user	25m31.214s
+sys	0m27.194s
