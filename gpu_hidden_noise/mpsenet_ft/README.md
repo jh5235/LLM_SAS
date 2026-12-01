@@ -1,6 +1,6 @@
 # MP-SENet 미세조정 (GPU, 히든 새 잡음 대응)
 
-`gpu_kit/README_GPU.md`의 계획대로, DNS로 사전학습된 MP-SENet을 사람 소리 잡음이 섞인 데이터로 미세조정했습니다.
+`../kit/README_GPU.md`의 계획대로, DNS로 사전학습된 MP-SENet을 사람 소리 잡음이 섞인 데이터로 미세조정했습니다.
 최종 추천 가중치는 **`weights/B_shaped/g_best`** (PESQ 성형 목표, 풀튜닝)입니다.
 
 ## 결과 (PESQ-WB, 각 164개)
@@ -45,13 +45,13 @@
   - 모델 코드(`models/`)는 수정하지 않아 사전학습 가중치의 의미가 그대로 유지됩니다.
   - 데이터를 읽을 때 librosa 대신 soundfile을 씁니다.
   - 저장소 배치에서 추론이 실행되지 않던 문제를 고쳤습니다.
-    - 원인: 공식 코드의 `sys.path.append("..")` 때문에 상위 폴더 `gpu_kit/models.py`가 MP-SENet `models/`를 가렸습니다.
+    - 원인: 공식 코드의 `sys.path.append("..")` 때문에 상위 폴더의 CPU 키트 `models.py`가 MP-SENet `models/`를 가렸습니다.
     - 수정: 그 줄을 지우고(`inference.py`, `models/discriminator.py`) `models/__init__.py`를 추가했습니다.
   - 추론 입력 처리: 입력 폴더에서 `.wav` 파일만 처리합니다. 16 kHz mono가 아니면 오류를 냅니다.
     - 이 수정으로 결과는 바뀌지 않습니다. 수정 후 출력이 실험 때 출력과 바이트까지 같습니다.
-- **`lora.py`**: `gpu_kit/lora.py`에서 GPU에 올린 모델에 붙일 때 생기는 장치 불일치 버그만 고친 것입니다. A와 B를 원래 가중치와 같은 장치에 만듭니다.
+- **`lora.py`**: `../kit/lora.py`에서 GPU에 올린 모델에 붙일 때 생기는 장치 불일치 버그만 고친 것입니다. A와 B를 원래 가중치와 같은 장치에 만듭니다.
 
-## 학습 데이터 (`gpu_kit/make_dataset.py`, 6만 개, 2초)
+## 학습 데이터 (`../kit/make_dataset.py`, 6만 개, 2초)
 
 - **구성**: 챌린지 Train 음성·잡음, 합성 babble 20%(3–8명, 평가용 10명은 제외), 외부 사람 소리 잡음 45%.
 - **외부 잡음** (`scripts/prep_ext.py`로 정리, 학습에만 사용):
@@ -68,13 +68,14 @@
 ## 재현
 
 ```bash
-# 폴더 배치: work/{MP-SENet(공식 저장소 + 이 폴더의 .py/models), dataset, pseudo_babble6, runs}, ext/curated
+# scripts/는 학습 당시 폴더 배치 기준의 기록입니다:
+#   gpu_kit/ (= ../kit), work/{MP-SENet(공식 저장소 + 이 폴더의 .py/models), dataset, pseudo_babble6, runs}, ext/curated
 export DATA_ROOT=<챌린지 데이터 폴더>      # train/, validation/ 포함
 bash scripts/prep.sh                       # 데이터셋 + 성형 목표 생성
 bash scripts/run_all.sh                    # (B) → (A) 학습, 추론, 평가
 bash scripts/run_lora.sh                   # LoRA r16, r64 비교
 
-# 추론만: 이 폴더(gpu_kit/mpsenet_ft)에서 실행. config.json이 가중치 옆에 있어야 함
+# 추론만 (gpu_hidden_noise/mpsenet_ft). 어느 폴더에서 실행해도 됨. config.json이 가중치 옆에 있어야 함
 # 입력 폴더의 모든 WAV → 출력 폴더에 같은 이름·같은 길이·16 kHz mono PCM_16으로 저장
 python inference.py --checkpoint_file weights/B_shaped/g_best --input_noisy_wavs_dir <noisy 폴더> --output_dir <출력 폴더>
 ```

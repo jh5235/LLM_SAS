@@ -31,12 +31,8 @@ p.add_argument("--metric", type=float, default=0.0, help="weight of the metric-d
 p.add_argument("--metric_from", type=int, default=0, help="step from which the metric loss is used")
 p.add_argument("--d_lr", type=float, default=5e-4)
 p.add_argument("--init", default="", help="state_dict to start from (fine-tuning)")
-p.add_argument("--lora", type=int, default=0, help="LoRA rank (0 = full fine-tuning)")
-p.add_argument("--lora_alpha", type=float, default=0.0, help="LoRA alpha (default 2*rank)")
-p.add_argument("--lora_norms", type=int, default=0, help="1: also train norm/bias/slope parameters")
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--target_shape", type=int, default=0, help="1: target = PESQ-shaped clean (hp400 + shelf625), output gated at validation")
-p.add_argument("--babble", type=float, default=0.0, help="probability that a remixed example uses synthetic babble (3-8 talkers from speaker pool A)")
 p.add_argument("--collection", default="", help="restrict noise/pairs to one noise_collection (e.g. NOISEX-92)")
 p.add_argument("--pesq_procs", type=int, default=6)
 p.add_argument("--out", required=True)
@@ -70,8 +66,6 @@ clean_tr = W[:, 1].copy()
 noise_tr = W[:, 0] - W[:, 1]
 del W
 pool = np.arange(len(man)) if not args.collection else np.flatnonzero(man.noise_collection.values == args.collection)
-_spk = man.segment_id.str.slice(0, 10).values
-_poolA = np.flatnonzero(np.isin(_spk, sorted(set(_spk))[:-10]))      # the last 10 speakers are kept for evaluation babble
 e_clean = (clean_tr.astype(np.float64) ** 2).sum(1)
 e_noise = (noise_tr.astype(np.float64) ** 2).sum(1) + 1e-12
 snrs = man.target_snr_db.values.astype(np.float64)[pool]
@@ -90,16 +84,7 @@ def make_batch(rng, B):
             snr = rng.choice(snrs) + rng.uniform(-args.snr_jitter, args.snr_jitter)
             g = math.sqrt(e_clean[i] / (e_noise[j] * 10 ** (snr / 10)))   # SNR over the full 3-s segments, like the data
             oi, oj = rng.integers(0, Lfull - L + 1), rng.integers(0, Lfull - L + 1)
-            s = clean_tr[i, oi:oi + L]
-            if args.babble and rng.random() < args.babble:
-                k = rng.integers(3, 9); nz = np.zeros(L)
-                for jj in rng.choice(_poolA[_spk[_poolA] != _spk[i]], k, replace=False):
-                    o2 = rng.integers(0, Lfull - L + 1); seg = clean_tr[jj, o2:o2 + L].astype(np.float64)
-                    nz += seg / (np.sqrt(np.mean(seg ** 2)) + 1e-9)
-                g = math.sqrt(e_clean[i] * L / Lfull / (np.sum(nz ** 2) * 10 ** (snr / 10)))
-                x = s + g * nz; Y[b] = 0
-            else:
-                x = s + g * noise_tr[j, oj:oj + L]; Y[b] = code_idx[j]
+            s = clean_tr[i, oi:oi + L]; x = s + g * noise_tr[j, oj:oj + L]; Y[b] = code_idx[j]
         else:
             i = pool[rng.integers(len(pool))]; o = rng.integers(0, Lfull - L + 1)
             s = clean_tr[i, o:o + L]; x = s + noise_tr[i, o:o + L]; Y[b] = code_idx[i]
@@ -120,13 +105,9 @@ if args.init:
     sd = torch.load(args.init, map_location="cpu")
     missing, unexpected = model.load_state_dict(sd, strict=False)
     log(dict(init=args.init, missing=missing, unexpected=unexpected))
-if args.lora:
-    from lora import apply_lora
-    _n, _tr, _tot = apply_lora(model, args.lora, args.lora_alpha or 2 * args.lora, bool(args.lora_norms))
-    log(dict(lora_rank=args.lora, adapted_layers=_n, trainable=_tr, base_params=_tot))
 DEV = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model.to(DEV)
-opt = torch.optim.AdamW([q for q in model.parameters() if q.requires_grad], lr=args.lr, betas=(0.9, 0.98), weight_decay=args.wd)
+opt = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9, 0.98), weight_decay=args.wd)
 ema = copy.deepcopy(model) if args.ema > 0 else None
 if ema is not None:
     for q in ema.parameters():
@@ -152,14 +133,6 @@ else:
     cfg = dict(vars(args), params=n_params(model), codes=codes)
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=1))
     log(cfg)
-
-
-def export_state(net):
-    """Weights with the same keys as the plain model (LoRA updates merged)."""
-    if args.lora:
-        from lora import merged_state_dict
-        return merged_state_dict(net)
-    return net.state_dict()
 
 
 def lr_at(step):
@@ -241,7 +214,7 @@ while state["step"] < args.steps and state["compute_s"] < args.max_hours * 3600:
         vp = float(np.nanmean(pesq_batch(V[:, 1], enhance_val(net), procs=args.pesq_procs)))
         if vp > state["best"]:
             state["best"] = vp
-            torch.save(export_state(net), out_dir / "best.pt")
+            torch.save(net.state_dict(), out_dir / "best.pt")
         rec = dict(step=state["step"], hours=round(state["compute_s"] / 3600, 3), loss=round(tl / max(1, tn), 5),
                    val_pesq=round(vp, 4), best=round(state["best"], 4), lr=opt.param_groups[0]["lr"],
                    s_per_step=round((time.time() - t_last) / max(1, tn), 3))
@@ -250,5 +223,5 @@ while state["step"] < args.steps and state["compute_s"] < args.max_hours * 3600:
         save_ckpt()
         tl, tn, t_last = 0.0, 0, time.time()
 
-torch.save(export_state(ema if ema is not None else model), out_dir / "last.pt")
+torch.save((ema if ema is not None else model).state_dict(), out_dir / "last.pt")
 log(dict(done=True, best=state["best"], steps=state["step"]))

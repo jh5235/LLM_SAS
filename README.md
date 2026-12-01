@@ -2,7 +2,7 @@
 
 딥러닝 음성 추정, 학습 데이터에서 만든 잡음 템플릿, 파일별 신호 처리를 결합한 단일 채널 음성 잡음 제거기입니다.
 최종 제출 코드는 `submission_hybrid/`입니다.
-히든 테스트의 새 잡음(사람 소리)에 대비해 GPU로 미세조정한 MP-SENet은 `gpu_kit/mpsenet_ft/`에 있습니다. 아래 [GPU 실험 2](#gpu-실험-2-히든-새-잡음-대응-mp-senet-미세조정-제출본-미포함)를 보세요.
+히든 테스트의 새 잡음(사람 소리)에 대비해 GPU로 미세조정한 MP-SENet은 `gpu_hidden_noise/`에 있습니다. 아래 [GPU 실험 2](#gpu-실험-2-히든-새-잡음-대응-mp-senet-미세조정-제출본-미포함)를 보세요.
 
 ## 최종 결과
 
@@ -48,9 +48,11 @@ Nonspeech/NOISEX-92 비율을 맞춰 5등분하고, 무작위 분할을 10번 �
 00_git/
 ├── README.md                  ← 이 문서
 ├── submission_hybrid/         ← ★ 최종 제출 코드
-├── gpu_kit/                   ← GPU 학습 키트 (데이터 생성, 평가, LoRA, 히든 잡음 대응 전략)
-│   └── mpsenet_ft/            ← 히든 새 잡음 대응 MP-SENet 미세조정: 코드, 가중치, 로그, 결과
-└── se_lab/                    ← 실험 코드와 기록
+├── gpu_kit/                   ← GPU 학습 키트 (MP-SENet + PESQ 판별기, NOISEX 전용)
+├── se_lab/                    ← 실험 코드와 기록
+└── gpu_hidden_noise/          ← 히든 새 잡음 대응 (2차 제출 추가분)
+    ├── kit/                   ← GPU 학습 키트 v2: 데이터 생성, 평가, LoRA, 히든 잡음 대응 전략
+    └── mpsenet_ft/            ← MP-SENet 미세조정: 코드, 가중치, 로그, 결과
 ```
 
 ### `submission_hybrid/` (제출본)
@@ -170,7 +172,7 @@ PESQ-WB는 `pesq==0.0.4`의 `pesq(16000, clean, output, "wb")`를 파일마다 �
 
 ## GPU 실험 1: MP-SENet NOISEX 전용 모델 (제출본 미포함)
 
-이전 버전 `gpu_kit/`으로 RTX 5090에서 학습했습니다. MP-SENet 원본 크기(n_fft 400, hop 100, c 64, 4블록, 약 205만 파라미터)에 PESQ 판별기 손실(0.05)을 더했고, batch 4, lr 5e-4, 60,000 step으로 학습했습니다.
+`gpu_kit/`으로 RTX 5090에서 학습했습니다. MP-SENet 원본 크기(n_fft 400, hop 100, c 64, 4블록, 약 205만 파라미터)에 PESQ 판별기 손실(0.05)을 더했고, batch 4, lr 5e-4, 60,000 step으로 학습했습니다.
 
 | 설정 | Validation NOISEX 52개 단독 PESQ-WB | 최고점 step | 학습 시간 |
 |---|---|---|---|
@@ -185,8 +187,8 @@ PESQ-WB는 `pesq==0.0.4`의 `pesq(16000, clean, output, "wb")`를 파일마다 �
 
 ## GPU 실험 2: 히든 새 잡음 대응 MP-SENet 미세조정 (제출본 미포함)
 
-히든 테스트의 새 잡음은 학습·검증에 없는 사람 소리(군중, babble, 기침, 웃음, 코골이, 하품, 울음)로 추정됩니다. 근거는 `gpu_kit/히든잡음_대응전략.md`에 있습니다.
-이에 대비해 DNS로 사전학습된 MP-SENet(`g_best_dns`)을 사람 소리 잡음이 섞인 데이터로 미세조정했습니다. 자세한 내용은 `gpu_kit/mpsenet_ft/README.md`에 있습니다.
+히든 테스트의 새 잡음은 학습·검증에 없는 사람 소리(군중, babble, 기침, 웃음, 코골이, 하품, 울음)로 추정됩니다. 근거는 `gpu_hidden_noise/kit/히든잡음_대응전략.md`에 있습니다.
+이에 대비해 DNS로 사전학습된 MP-SENet(`g_best_dns`)을 사람 소리 잡음이 섞인 데이터로 미세조정했습니다. 자세한 내용은 `gpu_hidden_noise/mpsenet_ft/README.md`에 있습니다.
 
 | 시스템 | 실제 Validation 164 | 가짜 새 잡음 164 | 평균 |
 |---|---|---|---|
@@ -197,7 +199,7 @@ PESQ-WB는 `pesq==0.0.4`의 `pesq(16000, clean, output, "wb")`를 파일마다 �
 | **PESQ 성형 목표 풀튜닝** (`weights/B_shaped/g_best`) | 3.679 | **3.262** | **3.470** |
 | 성형 목표 + LoRA r16 / r64 | 3.637 / 3.657 | 3.205 / 3.191 | 3.421 / 3.424 |
 
-- **가짜 새 잡음**: Validation 음성에 학습에 쓰지 않은 Train 화자 10명으로 만든 babble을 섞은 세트입니다(`gpu_kit/make_pseudo_babble.py`).
+- **가짜 새 잡음**: Validation 음성에 학습에 쓰지 않은 Train 화자 10명으로 만든 babble을 섞은 세트입니다(`gpu_hidden_noise/kit/make_pseudo_babble.py`).
 - **학습 조건**: RTX 5090 1장, 40,000 step, 변형당 약 3.5시간입니다.
   - 외부 잡음은 ESC-50, VocalSound, DEMAND를 썼고 학습에만 사용했습니다.
   - Hu 코퍼스 원본과 NOISEX babble은 쓰지 않았습니다.
@@ -207,7 +209,7 @@ PESQ-WB는 `pesq==0.0.4`의 `pesq(16000, clean, output, "wb")`를 파일마다 �
 - 성형 목표 모델의 출력 SNR은 약 2.3 dB입니다. 보조 지표 표에 함께 적어야 합니다.
 
 ```bash
-cd gpu_kit/mpsenet_ft
+cd gpu_hidden_noise/mpsenet_ft
 python inference.py --checkpoint_file weights/B_shaped/g_best --input_noisy_wavs_dir <noisy 폴더> --output_dir <출력 폴더>
 ```
 
