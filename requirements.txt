@@ -1,0 +1,9 @@
+torch>=2.1
+numpy
+scipy
+pandas
+soundfile
+pesq==0.0.4
+joblib
+rich
+matplotlib

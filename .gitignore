@@ -5,3 +5,4 @@ runs/*/ckpt.pt
 input/
 output/
 val_out/
+work/

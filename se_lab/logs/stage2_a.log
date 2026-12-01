@@ -1,8 +1,0 @@
-iter 1: 294s, matched 0.87, coverage 0.827
-iter 2: 240s, matched 0.86, coverage 0.821
-stage2 y                 3.5622
-stage2 + ch1 fallback    3.8122
-                  stage2 y  stage2 + ch1 fallback
-noise_collection                                 
-NOISEX-92            2.001                  2.558
-Nonspeech            4.287                  4.395
