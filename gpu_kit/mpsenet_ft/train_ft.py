@@ -56,7 +56,7 @@ class PairSet(torch.utils.data.Dataset):
 
 
 def load_eval(clean_dir, noisy_dir):
-    files = sorted(os.listdir(noisy_dir))
+    files = sorted(f for f in os.listdir(noisy_dir) if f.lower().endswith(".wav"))
     def cpath(f):
         q = os.path.join(clean_dir, f)
         return q if os.path.isfile(q) else os.path.join(clean_dir, f.replace("_noisy", ""))

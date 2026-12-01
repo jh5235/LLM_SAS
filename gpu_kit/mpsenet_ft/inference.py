@@ -1,6 +1,5 @@
 from __future__ import absolute_import, division, print_function, unicode_literals
 import sys
-sys.path.append("..")
 import glob
 import os
 import argparse
@@ -37,7 +36,9 @@ def inference(a):
     state_dict = load_checkpoint(a.checkpoint_file, device)
     model.load_state_dict(state_dict['generator'])
 
-    test_indexes = os.listdir(a.input_noisy_wavs_dir)
+    test_indexes = sorted(f for f in os.listdir(a.input_noisy_wavs_dir) if f.lower().endswith(".wav"))
+    if not test_indexes:
+        sys.exit("no .wav files in " + a.input_noisy_wavs_dir)
 
     os.makedirs(a.output_dir, exist_ok=True)
 
@@ -45,7 +46,9 @@ def inference(a):
 
     with torch.no_grad():
         for index in track(test_indexes):
-            noisy_wav, _ = _sf.read(os.path.join(a.input_noisy_wavs_dir, index), dtype="float32")
+            noisy_wav, sr = _sf.read(os.path.join(a.input_noisy_wavs_dir, index), dtype="float32")
+            if sr != h.sampling_rate or noisy_wav.ndim != 1:
+                raise ValueError(f"{index}: expected {h.sampling_rate} Hz mono, got {sr} Hz, shape {noisy_wav.shape}")
             noisy_wav = torch.FloatTensor(noisy_wav).to(device)
             norm_factor = torch.sqrt(len(noisy_wav) / torch.sum(noisy_wav ** 2.0)).to(device)
             noisy_wav = (noisy_wav * norm_factor).unsqueeze(0)

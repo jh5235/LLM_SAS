@@ -44,6 +44,11 @@
   - 공식 블록은 `MultiheadAttention(batch_first=False)`라서 배치 안 샘플끼리 어텐션이 섞입니다. 그래서 생성기를 샘플 하나씩 호출해 batch 1로 추론할 때와 같게 만들었습니다. 이렇게 하면 batch 4에서 나던 메모리 부족도 사라집니다.
   - 모델 코드(`models/`)는 수정하지 않아 사전학습 가중치의 의미가 그대로 유지됩니다.
   - 데이터를 읽을 때 librosa 대신 soundfile을 씁니다.
+  - 저장소 배치에서 추론이 실행되지 않던 문제를 고쳤습니다.
+    - 원인: 공식 코드의 `sys.path.append("..")` 때문에 상위 폴더 `gpu_kit/models.py`가 MP-SENet `models/`를 가렸습니다.
+    - 수정: 그 줄을 지우고(`inference.py`, `models/discriminator.py`) `models/__init__.py`를 추가했습니다.
+  - 추론 입력 처리: 입력 폴더에서 `.wav` 파일만 처리합니다. 16 kHz mono가 아니면 오류를 냅니다.
+    - 이 수정으로 결과는 바뀌지 않습니다. 수정 후 출력이 실험 때 출력과 바이트까지 같습니다.
 - **`lora.py`**: `gpu_kit/lora.py`에서 GPU에 올린 모델에 붙일 때 생기는 장치 불일치 버그만 고친 것입니다. A와 B를 원래 가중치와 같은 장치에 만듭니다.
 
 ## 학습 데이터 (`gpu_kit/make_dataset.py`, 6만 개, 2초)
@@ -69,6 +74,7 @@ bash scripts/prep.sh                       # 데이터셋 + 성형 목표 생성
 bash scripts/run_all.sh                    # (B) → (A) 학습, 추론, 평가
 bash scripts/run_lora.sh                   # LoRA r16, r64 비교
 
-# 추론만 (config.json이 가중치 옆에 있어야 함)
+# 추론만: 이 폴더(gpu_kit/mpsenet_ft)에서 실행. config.json이 가중치 옆에 있어야 함
+# 입력 폴더의 모든 WAV → 출력 폴더에 같은 이름·같은 길이·16 kHz mono PCM_16으로 저장
 python inference.py --checkpoint_file weights/B_shaped/g_best --input_noisy_wavs_dir <noisy 폴더> --output_dir <출력 폴더>
 ```
