@@ -6,16 +6,28 @@ DNS로 사전학습된 [MP-SENet](https://github.com/yxlu-0102/MP-SENet)을 사�
 - **제출 가중치**: `weights/B_shaped/g_best`. PESQ 성형 목표를 쓴 풀튜닝 모델입니다.
 - 1차 제출본(하이브리드: 템플릿 매칭 + 신호 처리 + 작은 Conformer)은 커밋 `bd87d2b`에 있습니다.
 
-## 결과 (PESQ-WB, 각 164개)
+| 항목 | 내용 |
+|---|---|
+| 팀명 | 베이스라인을 이겨보겠습니다! |
+| 제출 회차 | 2차 |
+| 제출 버전 | 태그 `submission-2` (이 태그가 가리키는 커밋이 제출본입니다) |
+| 제출 가중치 | `weights/B_shaped/g_best` (+ 같은 폴더의 `config.json`) |
 
-| 시스템 | 실제 Validation | 가짜 새 잡음 | 평균 |
-|---|---|---|---|
-| 잡음 그대로 | 1.395 | 1.337 | 1.366 |
-| MP-SENet DNS 가중치 그대로 | 3.176 | 2.293 | 2.734 |
-| 1차 제출본 (하이브리드) | 4.226 | 2.344 | 3.285 |
-| clean 목표 풀튜닝 (`weights/A_clean`) | 3.304 | 2.720 | 3.012 |
-| **PESQ 성형 목표 풀튜닝 (`weights/B_shaped`)** | **3.679** | **3.262** | **3.470** |
-| 성형 목표 + LoRA r16 / r64 (비교용, 가중치 미포함) | 3.637 / 3.657 | 3.205 / 3.191 | 3.421 / 3.424 |
+## 결과 (PESQ-WB / SNR, 각 164개)
+
+| 시스템 | 실제 Validation PESQ-WB | 실제 Validation SNR (dB) | 가짜 새 잡음 PESQ-WB | 가짜 새 잡음 SNR (dB) | PESQ 평균 |
+|---|---|---|---|---|---|
+| 잡음 그대로 | 1.395 | 9.63 | 1.337 | – | 1.366 |
+| MP-SENet DNS 가중치 그대로 | 3.176 | 18.23 | 2.293 | – | 2.734 |
+| 1차 제출본 (하이브리드) | 4.226 | – | 2.344 | – | 3.285 |
+| clean 목표 풀튜닝 (`weights/A_clean`) | 3.304 | 19.74 | 2.720 | 15.96 | 3.012 |
+| **PESQ 성형 목표 풀튜닝 (`weights/B_shaped`)** | **3.679** | **2.32** | **3.262** | **2.25** | **3.470** |
+| 성형 목표 + LoRA r16 / r64 (비교용, 가중치 미포함) | 3.637 / 3.657 | 2.30 / 2.29 | 3.205 / 3.191 | 2.23 / 2.23 | 3.421 / 3.424 |
+
+- SNR = 10·log10(Σclean² / Σ(clean − 출력)²), 파일별 값의 평균입니다(`evaluation/eval_pesq.py`).
+- 잡음 그대로·DNS 가중치의 실제 Validation SNR은 2026-12-04에 다시 측정했습니다. 가짜 새 잡음 세트는 지금 남아 있지 않아 SNR을 다시 잴 수 없었고(–), 1차 제출본은 당시 SNR을 기록하지 않았습니다.
+- **제출 모델 SNR이 낮은 이유**: B_shaped는 clean이 아니라 PESQ에 맞춰 성형한 clean(400 Hz 고역통과, 625 Hz 위 −29 dB 선반)을 목표로 학습했습니다. 출력이 원래 clean과 파형·스펙트럼 크기가 달라서 SNR은 낮지만, 순위 기준인 PESQ-WB는 가장 높습니다. SNR을 함께 보려면 clean 목표 모델(`A_clean`, 19.74 dB)과 비교하면 됩니다.
+- **제출 가중치 선택 근거**: 실제 Validation과 가짜 새 잡음 PESQ-WB 평균이 가장 높은 모델입니다(3.470). 히든 테스트에 새 잡음이 들어가므로, 실제 Validation 점수가 더 높은 1차 제출본(4.226) 대신 새 잡음에서 크게 앞서는 이 모델을 골랐습니다.
 
 - **가짜 새 잡음**: Validation 음성에 babble을 섞은 세트입니다. babble은 학습에 쓰지 않은 Train 화자 10명으로 만들었습니다(`training/make_pseudo_babble.py`).
 - **제출 모델의 그룹별 점수**: 실제 Validation에서 NOISEX-92 3.455, Nonspeech 3.782입니다.
@@ -60,8 +72,13 @@ DNS로 사전학습된 [MP-SENet](https://github.com/yxlu-0102/MP-SENet)을 사�
 
 ## 사용법
 
+**환경**: Python 3.12 (3.12.7에서 확인), 패키지 버전은 `requirements.txt`에 고정했습니다. 새 가상환경에 설치하는 것을 권장합니다.
+
 ```bash
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+# GPU가 없거나 CUDA 버전이 다르면 torch만 먼저 맞는 빌드로 설치하세요. 예 (CPU):
+#   pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
 
 # 추론: input/의 WAV(16 kHz mono)마다 같은 이름·같은 길이의 WAV를 output/에 씀 (기본 가중치 weights/B_shaped/g_best)
 python inference.py --input input --output output
