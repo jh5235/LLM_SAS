@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>음성 향상 구조 비교</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab report on three speech-enhancement pipelines, read by the team
+   IDEA a signal-flow sheet: each system drawn as its real chain of blocks, the changed block in one ink
+   PICTURE the shaping filter's gain curve plus three block diagrams; the PESQ result as dumbbell rows
+   COLOUR white / near-black ground, ink, vermilion #ff4a1c only for the shaping step and the new system
+   TYPE Sofia Sans Condensed 800 for figures, IBM Plex Sans KR for text
+   LAYOUT finding + score rows on top, gain curve beside; then one band per system, full width */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#121212,#f1ece9);--mute:light-dark(#6b6b6b,#a49b96);--rule:light-dark(#e2e2e2,#3a302c);--acc:light-dark(#e63d12,#ff6a3d);--soft:light-dark(#fff1ec,#2a1712);--box:light-dark(#f6f6f6,#1d1715)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px);border-top:1px solid var(--rule)}
+.band:first-of-type{border-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(32px,4.6vw,50px)/1.05 "Sofia Sans Condensed","IBM Plex Sans KR",sans-serif;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance;max-width:24ch}
+h2{font-size:22px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:17px}
+.note{color:var(--mute);font-size:14px}
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.rows{margin-top:18px}
+.row{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}
+.row .lab{font-size:14px;line-height:1.3}
+.row .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.track{position:relative;height:22px}
+.track i{position:absolute;top:10px;height:2px;background:var(--rule)}
+.track b{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink)}
+.track b.u{background:var(--bg);border:2px solid var(--ink)}
+.row.new .track b{background:var(--acc)}.row.new .track b.u{background:var(--bg);border-color:var(--acc)}
+.row.new .val,.row.new .lab{color:var(--acc)}
+.row.wait .lab,.row.wait .val{color:var(--mute)}
+.axis{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) 4.2em;gap:10px;font-size:13px;color:var(--mute)}
+.axis div{display:flex;justify-content:space-between}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:10px}
+.key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--ink)}
+.key span.u::before{background:none;border:2px solid var(--ink)}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+figure{margin:0}
+.scroll{overflow-x:auto;margin-top:16px}
+.dia{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+.dia text{font-family:"IBM Plex Sans KR",system-ui,sans-serif;fill:currentColor}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:8px 24px;margin:14px 0 0;font-size:14px}
+.meta dt{color:var(--mute)}.meta dd{margin:0;font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:12px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:500;color:var(--mute);font-size:14px}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.hl td{color:var(--acc);font-weight:500}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row,.axis{grid-template-columns:minmax(7em,9em) minmax(0,1fr) 3.6em}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap top">
+  <div>
+    <h1>GAP Predictor에 00_git의 PESQ 성형을 붙이면 두 평가셋 모두 가장 높습니다</h1>
+    <p class="lead">00_git(MP-SENet B_shaped)이 학습 목표로 쓰던 성형 필터를 GAP Predictor 출력에 그대로 걸었습니다. 학습 없이 validation 3.412 → 3.772, unseen 3.372 → 3.743이고, 현재 제출본보다 각각 +0.09, +0.36 높습니다.</p>
+    <div class="rows" id="rows"></div>
+    <div class="axis"><span></span><div><span>3.3</span><span>3.5</span><span>3.7</span><span>3.9</span></div><span></span></div>
+    <div class="key"><span>validation (과제, 164개)</span><span class="u">unseen (처음 보는 잡음 7종, 164개)</span></div>
+    <p class="note" style="margin-top:12px">PESQ-WB, 같은 채점 스크립트로 측정(2026-12-05). 성형한 출력은 원래 clean과 파형이 달라 SNR이 약 2.3 dB로 낮아집니다(B_shaped와 같음).</p>
+  </div>
+  <figure>
+    <div class="fig" id="gain"><svg id="gs" role="img" aria-label="성형 필터 이득 곡선: 400 Hz 아래는 최대 -20 dB까지 깎고, 625 Hz 위는 -29 dB로 낮춘다"></svg></div>
+    <figcaption class="cap">성형 필터의 주파수 이득. 400 Hz 고역통과(바닥 −20 dB)와 625 Hz 위 −29 dB 선반을 곱한 값입니다. 결국 400–625 Hz 대역만 원래 크기로 남깁니다.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>① 00_git: MP-SENet B_shaped (현재 2차 제출본)</h2>
+  <p>크기와 위상을 따로 추정하는 작은 모델(2.26M)입니다. DNS 사전학습 가중치에서 시작해, <strong>성형한 clean</strong>을 목표로 4만 step 풀튜닝했습니다. PESQ를 예측하는 판별기(MetricGAN)도 손실에 들어갑니다.</p>
+  <div class="scroll"><svg class="dia" id="d1" role="img" aria-label="MP-SENet 구조: STFT, 크기 압축, DenseEncoder, 시간·주파수 Transformer 4개, 크기 마스크와 위상 디코더, iSTFT. 학습 목표는 성형된 clean"></svg></div>
+  <dl class="meta"><div><dt>STFT</dt><dd>n_fft 400 · hop 100 (25 / 6.25 ms)</dd></div><div><dt>입력 표현</dt><dd>압축 크기(^0.3) + 위상</dd></div><div><dt>손실</dt><dd>크기 0.9 · 위상 0.3 · 복소 0.1 · 일관성 0.1 · 시간 0.2 · MetricGAN 0.05</dd></div><div><dt>점수</dt><dd>validation 3.679 · unseen 3.387</dd></div></dl>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>② 06: GAP-URGENet Predictor (TF-GridNet)</h2>
+  <p>복소 스펙트럼(실수·허수)을 직접 내는 큰 모델(22.1M)입니다. 주파수축·시간축 BiLSTM과 전대역 self-attention을 10번 반복합니다. 목표는 <strong>원래 clean</strong>입니다. Exp1–3에서 데이터와 손실을 바꿔 미세조정했지만 원본을 넘지 못했습니다.</p>
+  <div class="scroll"><svg class="dia" id="d2" role="img" aria-label="GAP Predictor 구조: STFT, Conv2d 임베딩, TF-GridNet 블록 10개(주파수 BiLSTM, 시간 BiLSTM, self-attention), Deconv, iSTFT. 학습 목표는 clean"></svg></div>
+  <dl class="meta"><div><dt>STFT</dt><dd>512 · hop 256 (32 / 16 ms)</dd></div><div><dt>블록 설정</dt><dd>emb 96 · LSTM 200 · attention 8 heads</dd></div><div><dt>손실 (HybridLoss)</dt><dd>30·RI + 70·압축 크기 + SDR</dd></div><div><dt>점수</dt><dd>validation 3.412 · unseen 3.372</dd></div></dl>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>③ 새 구조: GAP Predictor + PESQ 성형</h2>
+  <p>②의 모델을 그대로 두고 ①의 성형을 두 가지 방식으로 옮겼습니다. <strong>A. 후처리</strong>는 추론 출력에 필터를 거는 방식이고, 이미 측정을 마쳤습니다. <strong>B. 성형 목표 미세조정(Exp4)</strong>은 ①처럼 학습 목표 자체를 성형된 clean으로 바꾸는 방식입니다. B는 8 epoch 동안 평균 3.499 → 3.574로 꾸준히 올랐지만 A(3.757)를 한 번도 넘지 못해 조기 종료됐습니다. 그래서 A를 채택합니다.</p>
+  <div class="scroll"><svg class="dia" id="d3" role="img" aria-label="새 구조: GAP Predictor 출력에 STFT 고역통과 마스크와 625 Hz 선반 필터를 거는 후처리(A), 그리고 같은 필터로 만든 성형 clean을 학습 목표로 하는 미세조정(B)"></svg></div>
+  <table>
+    <thead><tr><th>구성</th><th>바뀐 것</th><th class="n">validation</th><th class="n">unseen</th></tr></thead>
+    <tbody>
+      <tr><td>② GAP 원본</td><td>–</td><td class="n">3.412</td><td class="n">3.372</td></tr>
+      <tr><td>+ 400 Hz 고역통과만</td><td>후처리</td><td class="n">3.494</td><td class="n">3.438</td></tr>
+      <tr><td>+ 625 Hz 선반만</td><td>후처리</td><td class="n">3.557</td><td class="n">3.540</td></tr>
+      <tr><td>+ 고역통과 + 선반 −15 dB</td><td>후처리</td><td class="n">3.721</td><td class="n">3.666</td></tr>
+      <tr class="hl"><td>A. + 고역통과 + 선반 −29 dB</td><td>후처리 (①과 같은 설정)</td><td class="n">3.772</td><td class="n">3.743</td></tr>
+      <tr><td>A + 게이트</td><td>후처리</td><td class="n">3.758</td><td class="n">3.732</td></tr>
+      <tr><td>B. Exp4 성형 목표 미세조정 (최고 epoch 8)</td><td>학습 목표</td><td class="n">3.580</td><td class="n">3.568</td></tr>
+    </tbody>
+  </table>
+  <p class="note" style="margin-top:12px">A는 validation 164개 중 146개, unseen 164개 중 158개 파일에서 원본보다 높았습니다. 필터 설정은 ①의 값을 그대로 썼고, 이 평가셋에 맞춰 고르지 않았습니다. 다만 위 표의 변형 비교는 같은 평가셋에서 한 것입니다. B는 Exp3와 같은 데이터·lr 1e-5로 학습했고(2026-12-06 종료), 8 epoch 모두 A보다 0.18 이상 낮았습니다.</p>
+</div></section>
+
+<script>
+{
+const R=[
+  {n:"② GAP 원본",v:3.412,u:3.372},
+  {n:"① MP-SENet B_shaped",v:3.679,u:3.387},
+  {n:"③A GAP + 성형 후처리",v:3.772,u:3.743,c:"new"},
+  {n:"③B Exp4 성형 목표 학습",v:3.580,u:3.568}];
+const lo=3.3,hi=3.9,pct=x=>((x-lo)/(hi-lo)*100).toFixed(2);
+document.getElementById("rows").innerHTML=R.map(r=>{
+  if(r.w)return `<div class="row ${r.c}"><span class="lab">${r.n}</span><div class="track"><i style="left:0;width:100%;opacity:.5"></i></div><span class="val">${r.w}</span></div>`;
+  const a=Math.min(r.v,r.u),b=Math.max(r.v,r.u);
+  return `<div class="row ${r.c||""}"><span class="lab">${r.n}</span><div class="track"><i style="left:${pct(a)}%;width:${(pct(b)-pct(a)).toFixed(2)}%"></i><b class="u" style="left:${pct(r.u)}%" title="unseen ${r.u}"></b><b style="left:${pct(r.v)}%" title="validation ${r.v}"></b></div><span class="val">${r.v.toFixed(3)}<br><span style="font-weight:400">${r.u.toFixed(3)}</span></span></div>`}).join("");
+
+/* gain curve: hp mask (6th order, floor -20 dB) x zero-phase Butterworth shelf (10th, 625 Hz, -29 dB) */
+const gain=f=>{const h=Math.max(1/Math.sqrt(1+Math.pow(400/Math.max(f,1),12)),Math.pow(10,-1));
+  const L=1/(1+Math.pow(f/625,20)),a=Math.pow(10,-29/20);return 20*Math.log10(h*(L+a*(1-L)))};
+const s=document.getElementById("gs");
+const draw=()=>{const W=s.clientWidth,H=s.clientHeight,m={l:46,r:14,t:16,b:40};
+  const fx=f=>m.l+(Math.log10(f)-Math.log10(50))/(Math.log10(8000)-Math.log10(50))*(W-m.l-m.r);
+  const gy=g=>m.t+(-g)/32*(H-m.t-m.b);
+  let p="";for(let i=0;i<=240;i++){const f=50*Math.pow(160,i/240);p+=(i?"L":"M")+fx(f).toFixed(1)+","+gy(gain(f)).toFixed(1)}
+  const ticks=W<520?[100,500,2000,8000]:[50,100,200,400,625,1000,2000,4000,8000];
+  let t=ticks.map(f=>`<line x1="${fx(f)}" x2="${fx(f)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--rule)"/><text x="${fx(f)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="var(--mute)">${f>=1000?f/1000+"k":f}</text>`).join("");
+  t+=[0,-10,-20,-30].map(g=>`<line x1="${m.l}" x2="${W-m.r}" y1="${gy(g)}" y2="${gy(g)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${gy(g)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${g}</text>`).join("");
+  const band=`<rect x="${fx(400)}" y="${m.t}" width="${fx(625)-fx(400)}" height="${H-m.t-m.b}" fill="var(--soft)"/>`;
+  s.innerHTML=band+t+`<path d="${p}" fill="none" stroke="var(--acc)" stroke-width="3"/>`+
+   `<text x="${W-m.r}" y="${H-6}" text-anchor="end" font-size="12" fill="var(--mute)">주파수 (Hz)</text><text x="${m.l}" y="${m.t-4}" font-size="12" fill="var(--mute)">이득 (dB)</text>`+
+   `<text x="${(fx(400)+fx(625))/2}" y="${gy(-3)}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--acc)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">원래 크기</text>`};
+const ro=new ResizeObserver(draw);ro.observe(s);
+
+/* block diagrams */
+const esc=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+function dia(id,H,boxes,arrows){
+  const box=b=>{const st=b.k==="acc"?'fill="var(--soft)" stroke="var(--acc)" stroke-width="2"':b.k==="grp"?'fill="none" stroke="currentColor" stroke-dasharray="5 4"':b.k==="io"?'fill="none" stroke="none"':'fill="var(--box)" stroke="currentColor" stroke-width="1.2"';
+    const cy=b.y+b.h/2-(b.t.length-1)*9+4;
+    return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="6" ${st}/>`+(b.top?`<text x="${b.x+10}" y="${b.y+18}" font-size="13" font-weight="700">${esc(b.top)}</text>`:"")+
+      b.t.map((l,i)=>`<text x="${b.x+b.w/2}" y="${cy+i*18}" text-anchor="middle" font-size="${i?12:13.5}" ${i?'fill="var(--mute)"':'font-weight="700"'} ${b.k==="acc"&&!i?'style="fill:var(--acc)"':""}>${esc(l)}</text>`).join("")};
+  const arr=a=>{const [x1,y1,x2,y2,lab,d]=a;const c=a[6]?"var(--acc)":"currentColor";
+    return `<path d="M${x1},${y1} ${a[7]||""} L${x2},${y2}" fill="none" stroke="${c}" stroke-width="1.6" ${d?'stroke-dasharray="5 4"':""} marker-end="url(#${a[6]?"ha":"h"}${id})"/>`+
+      (lab?`<text x="${(x1+x2)/2+(a[8]||0)}" y="${(y1+y2)/2-7+(a[9]||0)}" text-anchor="middle" font-size="12" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">${esc(lab)}</text>`:"")};
+  const el=document.getElementById(id);el.setAttribute("viewBox",`0 0 1100 ${H}`);
+  el.innerHTML=`<defs><marker id="h${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker><marker id="ha${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--acc)"/></marker></defs>`+boxes.map(box).join("")+arrows.map(arr).join("")}
+
+dia("d1",300,[
+ {x:0,y:55,w:80,h:60,k:"io",t:["잡음 음성"]},
+ {x:105,y:55,w:115,h:60,t:["STFT","400 / 100"]},
+ {x:245,y:55,w:130,h:60,t:["크기^0.3 + 위상","2 채널"]},
+ {x:400,y:55,w:130,h:60,t:["DenseEncoder","64 ch"]},
+ {x:555,y:55,w:165,h:60,t:["TS-Transformer ×4","시간축 → 주파수축"]},
+ {x:750,y:12,w:150,h:58,t:["MaskDecoder","크기 × 마스크"]},
+ {x:750,y:100,w:150,h:58,t:["PhaseDecoder","atan2(r, i)"]},
+ {x:930,y:55,w:90,h:60,t:["iSTFT"]},
+ {x:1035,y:55,w:65,h:60,k:"io",t:["출력"]},
+ {x:105,y:212,w:200,h:62,k:"acc",t:["학습 목표 shape(clean)","hp400 + 선반 −29 dB"]},
+ {x:400,y:212,w:320,h:62,t:["손실","크기 · 위상 · 복소 · 시간"]},
+ {x:750,y:212,w:270,h:62,t:["MetricGAN 판별기","PESQ 예측 → 손실 0.05"]}],[
+ [80,85,103,85],[220,85,243,85],[375,85,398,85],[530,85,553,85],
+ [720,75,748,45],[720,95,748,125],[900,45,928,75],[900,125,928,95],[1020,85,1033,85],
+ [305,243,398,243,"비교",1,1],[975,115,975,210,"출력",1,0,"",30,0],[750,243,722,243]]);
+
+dia("d2",300,[
+ {x:0,y:55,w:80,h:60,k:"io",t:["잡음 음성"]},
+ {x:105,y:55,w:115,h:60,t:["STFT","512 / 256"]},
+ {x:245,y:55,w:130,h:60,t:["Conv2d 임베딩","RI 2 → 96 ch"]},
+ {x:400,y:12,w:400,h:150,k:"grp",top:"TF-GridNet 블록 ×10",t:[]},
+ {x:415,y:58,w:118,h:68,t:["주파수 내","BiLSTM 200"]},
+ {x:541,y:58,w:118,h:68,t:["시간축","BiLSTM 200"]},
+ {x:667,y:58,w:118,h:68,t:["Self-attention","8 heads"]},
+ {x:825,y:55,w:100,h:60,t:["Deconv","96 → RI 2"]},
+ {x:945,y:55,w:80,h:60,t:["iSTFT"]},
+ {x:1040,y:55,w:60,h:60,k:"io",t:["출력"]},
+ {x:105,y:212,w:200,h:62,t:["학습 목표 clean","원래 깨끗한 음성"]},
+ {x:400,y:212,w:400,h:62,t:["HybridLoss","30·RI + 70·크기^0.3 + SDR"]}],[
+ [80,85,103,85],[220,85,243,85],[375,85,413,85],[533,92,539,92],[659,92,665,92],[785,85,823,85],[925,85,943,85],[1025,85,1038,85],
+ [305,243,398,243,"비교",1],[985,115,802,232,"출력",1,0,"L985,232",60,-20]]);
+
+dia("d3",330,[
+ {x:0,y:40,w:80,h:60,k:"io",t:["잡음 음성"]},
+ {x:105,y:40,w:200,h:60,t:["GAP Predictor","② 그대로 (22.1M)"]},
+ {x:340,y:8,w:560,h:126,k:"grp",top:"A. 추론 후처리 (학습 없음)",t:[]},
+ {x:355,y:40,w:190,h:78,k:"acc",t:["STFT 고역통과 마스크","400 Hz · 6차","바닥 −20 dB"]},
+ {x:565,y:40,w:190,h:78,k:"acc",t:["선반 필터","625 Hz 위 −29 dB","10차 zero-phase"]},
+ {x:775,y:40,w:110,h:78,t:["피크 제한","최대 0.99"]},
+ {x:935,y:40,w:90,h:60,k:"io",t:["출력"]},
+ {x:105,y:230,w:200,h:70,k:"acc",t:["B. 학습 목표","shape(clean)","같은 성형 필터"]},
+ {x:400,y:230,w:300,h:70,t:["HybridLoss","30·RI + 70·크기^0.3 + SDR"]},
+ {x:760,y:230,w:260,h:70,t:["best.pt 선택 기준","A보다 높을 때만 갱신"]}],[
+ [80,70,103,70],[305,70,353,70],[545,79,563,79],[755,79,773,79],[885,79,933,72],
+ [305,265,398,265,"비교",1,1],[550,230,205,102,"Exp4 미세조정",1,1,"V170 H205",-77,4],[700,265,758,265]]);
+}
+</script>
+</body>
+</html>

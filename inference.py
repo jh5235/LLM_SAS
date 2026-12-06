@@ -1,100 +1,58 @@
-from __future__ import absolute_import, division, print_function, unicode_literals
+"""추론: GAP-URGENet Predictor(TF-GridNet) + PESQ 성형 후처리.
+  python inference.py --input <noisy 폴더> --output <출력 폴더> [--ckpt weights/Predictor.pt] [--no_shape]
+입력: 16 kHz 모노 WAV. 출력: 같은 파일명, 같은 표본 수, 16-bit PCM.
+성형(shaping.shape): 400 Hz 고역통과(바닥 -20 dB) + 625 Hz 위 -29 dB 선반. 00_git(MP-SENet B_shaped)의 학습 목표와 같은 필터."""
+import argparse
+import os
 import sys
 from pathlib import Path
-REPO = Path(__file__).resolve().parent
-sys.path.insert(0, str(REPO / "model"))   # MP-SENet code (env, dataset, models/)
-import glob
-import os
-import argparse
-import json
-from re import S
-import torch
-import soundfile as _sf
-from env import AttrDict
-from dataset import mag_pha_stft, mag_pha_istft
-from models.model import MPNet
+
+import numpy as np
 import soundfile as sf
-from rich.progress import track
+import torch
 
-h = None
-device = None
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from model.tfgridnet import TFGridNet  # noqa: E402
+from shaping import shape  # noqa: E402
 
-def load_checkpoint(filepath, device):
-    assert os.path.isfile(filepath)
-    print("Loading '{}'".format(filepath))
-    checkpoint_dict = torch.load(filepath, map_location=device)
-    print("Complete.")
-    return checkpoint_dict
+FS = 16000
 
-def scan_checkpoint(cp_dir, prefix):
-    pattern = os.path.join(cp_dir, prefix + '*')
-    cp_list = glob.glob(pattern)
-    if len(cp_list) == 0:
-        return ''
-    return sorted(cp_list)[-1]
 
-def inference(a):
-    model = MPNet(h).to(device)
-
-    state_dict = load_checkpoint(a.checkpoint_file, device)
-    model.load_state_dict(state_dict['generator'])
-
-    test_indexes = sorted(f for f in os.listdir(a.input_noisy_wavs_dir) if f.lower().endswith(".wav"))
-    if not test_indexes:
-        sys.exit("no .wav files in " + a.input_noisy_wavs_dir)
-
-    os.makedirs(a.output_dir, exist_ok=True)
-
-    model.eval()
-
-    with torch.no_grad():
-        for index in track(test_indexes):
-            noisy_wav, sr = _sf.read(os.path.join(a.input_noisy_wavs_dir, index), dtype="float32")
-            if sr != h.sampling_rate or noisy_wav.ndim != 1:
-                raise ValueError(f"{index}: expected {h.sampling_rate} Hz mono, got {sr} Hz, shape {noisy_wav.shape}")
-            noisy_wav = torch.FloatTensor(noisy_wav).to(device)
-            norm_factor = torch.sqrt(len(noisy_wav) / torch.sum(noisy_wav ** 2.0)).to(device)
-            noisy_wav = (noisy_wav * norm_factor).unsqueeze(0)
-            noisy_amp, noisy_pha, noisy_com = mag_pha_stft(noisy_wav, h.n_fft, h.hop_size, h.win_size, h.compress_factor)
-            amp_g, pha_g, com_g = model(noisy_amp, noisy_pha)
-            audio_g = mag_pha_istft(amp_g, pha_g, h.n_fft, h.hop_size, h.win_size, h.compress_factor)
-            audio_g = audio_g / norm_factor
-
-            output_file = os.path.join(a.output_dir, index)
-
-            sf.write(output_file, audio_g.squeeze().cpu().numpy(), h.sampling_rate, 'PCM_16')
+def load_model(path, device):
+    ck = torch.load(path, map_location="cpu", weights_only=True)
+    m = TFGridNet(**ck["cfg"])
+    m.load_state_dict(ck["model"])
+    return m.to(device).eval()
 
 
 def main():
-    print('Initializing Inference Process..')
+    p = argparse.ArgumentParser()
+    p.add_argument("--input", default="input")
+    p.add_argument("--output", default="output")
+    p.add_argument("--ckpt", default=str(HERE / "weights" / "Predictor.pt"))
+    p.add_argument("--no_shape", action="store_true", help="성형 후처리를 끈다 (모델 출력 그대로)")
+    a = p.parse_args()
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--input', '--input_noisy_wavs_dir', dest='input_noisy_wavs_dir', default='input',
-                        help='folder of noisy 16 kHz mono WAVs')
-    parser.add_argument('--output', '--output_dir', dest='output_dir', default='output',
-                        help='enhanced WAVs are written here with the same file names')
-    parser.add_argument('--checkpoint_file', default=str(REPO / 'weights' / 'B_shaped' / 'g_best'),
-                        help='generator weights; config.json must be next to it')
-    a = parser.parse_args()
-
-    config_file = os.path.join(os.path.split(a.checkpoint_file)[0], 'config.json')
-    with open(config_file) as f:
-        data = f.read()
-
-    global h
-    json_config = json.loads(data)
-    h = AttrDict(json_config)
-
-    torch.manual_seed(h.seed)
-    global device
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed(h.seed)
-        device = torch.device('cuda')
-    else:
-        device = torch.device('cpu')
-
-    inference(a)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = load_model(a.ckpt, device)
+    files = sorted(Path(a.input).glob("*.wav"))  # Path.glob: 경로의 [] 를 패턴으로 읽지 않음
+    if not files:
+        raise SystemExit(f"{a.input}에 WAV가 없습니다")
+    os.makedirs(a.output, exist_ok=True)
+    for f in files:
+        x, fs = sf.read(f, dtype="float32")
+        assert fs == FS and x.ndim == 1, f"16 kHz 모노가 아닙니다: {f}"
+        with torch.no_grad():
+            y = model(torch.from_numpy(x)[None].to(device), sr=FS)[0].float().cpu().numpy()
+        y = y.astype(np.float64)
+        if not a.no_shape:
+            y = shape(y, use_gate=False)
+        y = y[:len(x)] if len(y) >= len(x) else np.pad(y, (0, len(x) - len(y)))
+        y = y * min(1.0, 0.99 / (np.abs(y).max() + 1e-8))  # 클리핑 방지
+        sf.write(os.path.join(a.output, f.name), y, FS, subtype="PCM_16")
+    print(f"{len(files)}개 처리 완료 -> {a.output} (성형 {'끔' if a.no_shape else '켬'})")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

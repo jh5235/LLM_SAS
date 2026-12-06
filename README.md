@@ -1,133 +1,130 @@
-# 2026 신호 및 시스템 2차 챌린지: 히든 새 잡음 대응 MP-SENet
+# 2026 신호 및 시스템 2차 챌린지: GAP-URGENet Predictor + PESQ 성형
 
-히든 테스트에 새로 들어간 **사람 소리 잡음**(군중, babble, 기침, 웃음, 코골이, 하품, 울음)에 대비한 음성 잡음 제거 모델입니다.
-DNS로 사전학습된 [MP-SENet](https://github.com/yxlu-0102/MP-SENet)을 사람 소리 잡음이 섞인 데이터로 **풀튜닝**했습니다.
+공개된 GAP-URGENet의 **Predictor**(TF-GridNet, 22.1M)로 잡음을 제거하고, 출력에 **PESQ 성형 필터**를 후처리로 거는 음성 향상 시스템입니다.
 
-- **제출 가중치**: `weights/B_shaped/g_best`. PESQ 성형 목표를 쓴 풀튜닝 모델입니다.
-- 1차 제출본(하이브리드: 템플릿 매칭 + 신호 처리 + 작은 Conformer)은 커밋 `bd87d2b`에 있습니다.
+- **가중치**: `weights/Predictor.pt`. GAP-URGENet 공개 원본 그대로입니다(sha256 앞자리 `1e58c270c12ab953`).
+- **성형 필터**: 400 Hz 고역통과(바닥 −20 dB)와 625 Hz 위 −29 dB 선반입니다(`shaping.py`).
+  - 2차 제출본(MP-SENet B_shaped)의 학습 목표에 쓴 필터를 그대로 가져왔습니다.
+  - 평가셋을 보고 고른 값이 아닙니다.
+- **이전 제출본**:
+  - 1차(하이브리드: 템플릿 매칭 + 신호 처리 + 작은 Conformer)는 커밋 `bd87d2b`에 있습니다.
+  - 2차(MP-SENet B_shaped)는 태그 `submission-2`에 있습니다.
 
 | 항목 | 내용 |
 |---|---|
 | 팀명 | 베이스라인을 이겨보겠습니다! |
-| 제출 회차 | 2차 |
-| 제출 버전 | 태그 `submission-2` (이 태그가 가리키는 커밋이 제출본입니다) |
-| 제출 가중치 | `weights/B_shaped/g_best` (+ 같은 폴더의 `config.json`) |
+| 제출 회차 | 3차 |
+| 제출 버전 | 태그 `submission-3` (이 태그가 가리키는 커밋이 제출본입니다) |
+| 제출 가중치 | `weights/Predictor.pt` (모델 설정 `cfg`가 같은 파일 안에 들어 있습니다) |
 
-## 결과 (PESQ-WB / SNR, 각 164개)
+## 실행 방법
 
-| 시스템 | 실제 Validation PESQ-WB | 실제 Validation SNR (dB) | 가짜 새 잡음 PESQ-WB | 가짜 새 잡음 SNR (dB) | PESQ 평균 |
-|---|---|---|---|---|---|
-| 잡음 그대로 | 1.395 | 9.63 | 1.337 | – | 1.366 |
-| MP-SENet DNS 가중치 그대로 | 3.176 | 18.23 | 2.293 | – | 2.734 |
-| 1차 제출본 (하이브리드) | 4.226 | – | 2.344 | – | 3.285 |
-| clean 목표 풀튜닝 (`weights/A_clean`) | 3.304 | 19.74 | 2.720 | 15.96 | 3.012 |
-| **PESQ 성형 목표 풀튜닝 (`weights/B_shaped`)** | **3.679** | **2.32** | **3.262** | **2.25** | **3.470** |
-| 성형 목표 + LoRA r16 / r64 (비교용, 가중치 미포함) | 3.637 / 3.657 | 2.30 / 2.29 | 3.205 / 3.191 | 2.23 / 2.23 | 3.421 / 3.424 |
+**환경**: Python 3.12, Linux에서 확인했습니다. 추론에 필요한 패키지와 버전은 `requirements.txt`에 고정했습니다.
 
-- SNR = 10·log10(Σclean² / Σ(clean − 출력)²), 파일별 값의 평균입니다(`evaluation/eval_pesq.py`).
-- 잡음 그대로·DNS 가중치의 실제 Validation SNR은 2026-12-04에 다시 측정했습니다. 가짜 새 잡음 세트는 지금 남아 있지 않아 SNR을 다시 잴 수 없었고(–), 1차 제출본은 당시 SNR을 기록하지 않았습니다.
-- **제출 모델 SNR이 낮은 이유**: B_shaped는 clean이 아니라 PESQ에 맞춰 성형한 clean(400 Hz 고역통과, 625 Hz 위 −29 dB 선반)을 목표로 학습했습니다. 출력이 원래 clean과 파형·스펙트럼 크기가 달라서 SNR은 낮지만, 순위 기준인 PESQ-WB는 가장 높습니다. SNR을 함께 보려면 clean 목표 모델(`A_clean`, 19.74 dB)과 비교하면 됩니다.
-- **제출 가중치 선택 근거**: 실제 Validation과 가짜 새 잡음 PESQ-WB 평균이 가장 높은 모델입니다(3.470). 히든 테스트에 새 잡음이 들어가므로, 실제 Validation 점수가 더 높은 1차 제출본(4.226) 대신 새 잡음에서 크게 앞서는 이 모델을 골랐습니다.
+```bash
+git clone https://github.com/jh5235/LLM_SAS.git && cd LLM_SAS && git checkout submission-3
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+# GPU가 없거나 CUDA 버전이 다르면 torch만 맞는 빌드로 먼저 설치하세요. 예 (CPU):
+#   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 
-- **가짜 새 잡음**: Validation 음성에 babble을 섞은 세트입니다. babble은 학습에 쓰지 않은 Train 화자 10명으로 만들었습니다(`training/make_pseudo_babble.py`).
-- **제출 모델의 그룹별 점수**: 실제 Validation에서 NOISEX-92 3.455, Nonspeech 3.782입니다.
-- **LoRA**: 풀튜닝보다 유의하게 낮았습니다.
-  - 같은 파일끼리 짝지은 차이가 −0.02~−0.07이고, 95% 구간이 0을 넘지 않습니다.
-  - MP-SENet에서 LoRA가 붙는 층은 파라미터의 약 12%뿐입니다. GRU(53%)와 일반 Conv(35%)는 얼린 채 남습니다.
-- **주의할 점**:
-  - 가짜 새 잡음의 babble은 학습용 합성 babble과 같은 코퍼스(다른 화자)라서 점수가 낙관적일 수 있습니다.
-  - 성형 목표 모델의 출력 SNR은 약 2.3 dB입니다. 보조 지표 표에 함께 적어야 합니다.
-- **파일별 점수**: `evaluation/results/<모델>/{val,pseudo_babble}.csv`
-- **재현 확인**: 이 저장소를 새로 clone해서 돌리면 출력 WAV가 학습 때 출력과 바이트까지 같습니다(2026-12-01).
+# 추론: input/의 Noisy WAV마다 output/ 바로 아래에 같은 이름의 WAV를 하나씩 씁니다
+python inference.py            # = python inference.py --input input --output output
+```
+
+- **입출력**:
+  - `input/` 바로 아래의 `.wav`를 모두 처리합니다. 16 kHz 모노가 아니면 오류를 냅니다.
+  - 출력은 같은 파일명, 16 kHz 모노, 입력과 같은 샘플 수의 16-bit PCM WAV입니다. 과제 데이터는 48,000개입니다.
+- **장치**: GPU가 있으면 GPU를, 없으면 CPU를 씁니다. 파일 하나씩 통째로 처리합니다.
+- **외부 의존 없음**: 추론 중에 아무것도 내려받지 않고, 절대 경로도 쓰지 않습니다.
+- **가중치 저장 방식**: 가중치(85 MB)는 Git LFS 없이 일반 파일로 들어 있어서, clone만 하면 실제 파일이 받아집니다.
+- **성형 없이 실행**: `--no_shape`를 붙이면 모델 출력을 그대로 씁니다(비교용).
+
+### 채점 (선택)
+
+```bash
+pip install -r requirements-eval.txt   # pesq는 소스 빌드: 파일 안의 주석 참고
+python evaluation/eval_pesq.py <clean 폴더> output [파일별.csv]
+```
+
+## Validation 결과 (PESQ-WB / SNR, 각 164개)
+
+| 시스템 | Validation PESQ-WB | Validation SNR (dB) | unseen PESQ-WB |
+|---|---|---|---|
+| 잡음 그대로 | 1.395 | 9.63 | – |
+| GAP Predictor 원본 (`--no_shape`) | 3.412 | 20.23 | 3.372 |
+| 2차 제출본 MP-SENet B_shaped (`submission-2`) | 3.679 | 2.32 | 3.387 |
+| **3차 제출본: GAP Predictor + 성형** | **3.777** | **2.35** | **3.746** |
+
+- **Validation**: 과제 Validation 세트입니다. 3차 제출본의 파일별 점수는 `evaluation/results/submission-3_validation.csv`에 있습니다.
+- **unseen**: 과제 Validation의 clean에 학습에 안 쓴 잡음 7종(babble 포함)을 SNR 0/5/10/15 dB로 섞은 세트입니다. 처음 보는 잡음에서의 성능을 보려고 만들었습니다.
+- **측정 방법**:
+  - 새로 만든 환경에서 이 저장소의 `inference.py`로 추론하고, `evaluation/eval_pesq.py`로 쟀습니다.
+  - SNR = 10·log10(Σclean² / Σ(clean − 출력)²)이고, 파일별 값의 평균입니다.
+- **원본보다 나아진 파일 수**: Validation 146/164개, unseen 158/164개입니다.
+- **SNR이 낮은 이유**:
+  - 출력이 원래 clean이 아니라 성형한 clean(400–625 Hz 대역만 원래 크기)에 가깝기 때문입니다.
+  - 2차 제출본과 같은 이유이고, 순위 기준인 PESQ-WB는 가장 높습니다.
+  - SNR을 함께 보려면 `--no_shape` 결과(20.23 dB)와 비교하면 됩니다.
+
+### 필터 구성 비교 (GAP 원본 출력에 후처리, `evaluation/post_eval.json`)
+
+| 후처리 | Validation | unseen |
+|---|---|---|
+| 없음 | 3.412 | 3.372 |
+| 400 Hz 고역통과만 | 3.494 | 3.438 |
+| 625 Hz 선반 −29 dB만 | 3.557 | 3.540 |
+| 고역통과 + 선반 −15 dB | 3.721 | 3.666 |
+| **고역통과 + 선반 −29 dB (채택)** | **3.772** | **3.743** |
+| 위 + 게이트 | 3.758 | 3.732 |
+
+- 이 비교는 평가셋 위에서 한 것입니다. 채택한 설정은 2차 제출본의 값을 그대로 썼으므로, 이 표를 보고 고른 것이 아닙니다.
+- 이 표는 배치 추론·float 출력으로 쟀습니다. 그래서 위 결과 표(16-bit 저장)와 소수 셋째 자리가 조금 다릅니다.
+
+## 미세조정 실험 (모두 원본 + 성형을 넘지 못함)
+
+Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제출본에는 학습한 가중치를 쓰지 않았습니다.
+
+| 실험 | 바꾼 것 | 결과 |
+|---|---|---|
+| Exp1 | 데이터: Zeroth-Korean 음성 + 과제 잡음 원본 | 검증 3.22 → 3.16, 12 epoch에서 중단 |
+| Exp2 | 손실: MetricGAN 판별기 추가 (가중치 3) | 검증은 올랐지만 Validation −0.038 |
+| Exp3 | 데이터: Zeroth + 과제 음성, babble·과제 잡음·MUSAN 혼합 | 원본을 못 넘음 |
+| Exp4 | 학습 목표를 성형한 clean으로 | 8 epoch 동안 3.499 → 3.574(평균)로 올랐지만 원본 + 성형(3.757)을 못 넘음 |
+
+- **결과 파일**: 실험별 `log.jsonl`과 `test_summary.json`은 `evaluation/results/`에 있습니다.
+- **Exp4의 `test_summary.json` 해석 주의**: diff −0.36은 실제 성능 차이가 아닙니다.
+  - `best.pt`가 원본 가중치였는데, 이를 성형 없이 채점한 값과 원본 + 성형을 비교해서 생긴 숫자입니다.
+  - 실제로는 학습한 epoch 중 기준을 넘은 것이 없습니다.
+- **학습 설정**: RTX 5090 32GB 1장, batch 4, epoch당 2,000 step(약 44분), lr 1e-5(Exp1만 5e-5)입니다.
+- **다시 학습할 수 없는 이유**: 학습 스크립트(`training/`)는 06 작업 폴더 구조(`data/external/...`)를 전제로 합니다. 데이터는 아래 이유로 넣지 않았습니다.
 
 ## 폴더 구조
 
 ```
 ├── README.md
-├── requirements.txt
-├── inference.py               ★ 추론 진입점: 입력 폴더 → 출력 폴더
-├── model/                     모델 코드 (공식 MP-SENet)
-│   ├── models/                  MPNet 생성기, Transformer 블록, PESQ 판별기
-│   ├── dataset.py               STFT(크기·위상 압축), 학습 데이터 로딩
-│   ├── env.py, utils.py
-├── weights/                   가중치 (각 폴더에 config.json, run_args.json)
-│   ├── B_shaped/g_best          ★ 제출 모델: PESQ 성형 목표 풀튜닝, 40,000 step
-│   ├── A_clean/g_best           clean 목표 풀튜닝, 37,500 step
-│   └── pretrained_dns/          출발점: 공식 MP-SENet DNS 가중치 (커밋 89932cf, MIT)
-├── training/                  학습 방법
-│   ├── train_ft.py              미세조정 (판별기 워밍업, 성형 목표, LoRA 옵션, 가중치 선택)
-│   ├── train.sh                 변형별 학습 실행 (B_shaped | A_clean | B_lora16 | B_lora64)
-│   ├── download_ext.sh, prep_ext.py   외부 잡음 다운로드·정리
-│   ├── prepare_data.sh          학습 데이터 6만 개 + 성형 목표 + 가짜 새 잡음 평가셋
-│   ├── make_dataset.py, make_pseudo_babble.py, make_shaped.py, shaping.py
-│   └── lora.py
-├── evaluation/                평가
-│   ├── evaluate.sh              두 평가셋 추론 + 점수
-│   ├── eval_pesq.py             PESQ-WB, SNR (pesq==0.0.4, wb)
-│   └── results/                 파일별 점수 CSV (B_shaped, A_clean, B_lora16, B_lora64)
-├── logs/                      학습 로그 (2,500 step마다 두 평가셋 점수)
-├── docs/                      계획(README_GPU.md), 히든 잡음 근거(히든잡음_대응전략.md), 변경내역
-└── LICENSE_MP-SENet
+├── requirements.txt       추론용 (torch, numpy, scipy, soundfile)
+├── requirements-eval.txt  채점·학습용 (pesq, torchaudio, soxr)
+├── inference.py           ★ 추론: Predictor → 성형 → 클리핑 방지 → 16-bit 저장
+├── shaping.py             성형 필터
+├── model/                 TF-GridNet, HybridLoss (GAP-URGENet, ESPnet 라이선스 포함)
+├── weights/Predictor.pt   ★ 제출 가중치 (설정 포함)
+├── training/              미세조정 코드와 실험 스크립트 (Exp1–4)
+├── evaluation/
+│   ├── eval_pesq.py         채점 (PESQ-WB, SNR)
+│   ├── post_eval.py/.json   후처리 변형 비교
+│   └── results/             제출본 파일별 점수, 실험별 로그
+└── docs/
+    └── 구조그림.html          2차 제출본 · GAP · 3차 구조 블록 그림
 ```
 
-## 사용법
+## 넣지 않은 것
 
-**환경**: Python 3.12 (3.12.7에서 확인), 패키지 버전은 `requirements.txt`에 고정했습니다. 새 가상환경에 설치하는 것을 권장합니다.
+- **과제 데이터**: 수강생 음성이라 공개하지 않습니다.
+- **잡음 원본**(speechdnn/Noises 미러, MUSAN): 라이선스 표기를 확인하지 못해 넣지 않았습니다.
+- **GAP의 나머지 모듈**(DeWavLM, Adapter, Vocoder, PostNet)과 dLLM 갈래: 제출본은 Predictor만 씁니다.
 
-```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-# GPU가 없거나 CUDA 버전이 다르면 torch만 먼저 맞는 빌드로 설치하세요. 예 (CPU):
-#   pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu
+## 출처
 
-# 추론: input/의 WAV(16 kHz mono)마다 같은 이름·같은 길이의 WAV를 output/에 씀 (기본 가중치 weights/B_shaped/g_best)
-python inference.py --input input --output output
-
-# 평가: 실제 Validation과 가짜 새 잡음 점수 → work/eval/<이름>/
-export DATA_ROOT=<챌린지 데이터 폴더>      # train/, validation/ 포함
-bash training/prepare_data.sh               # 가짜 새 잡음 평가셋이 필요하면 먼저 (학습 데이터도 함께 생성)
-bash evaluation/evaluate.sh weights/B_shaped/g_best B_shaped
-```
-
-- GPU가 없으면 CPU로 돌아갑니다.
-- 입력 폴더의 `.wav`만 처리합니다. 16 kHz mono가 아니면 오류를 냅니다.
-
-## 학습 방법
-
-```bash
-export DATA_ROOT=<챌린지 데이터 폴더>
-bash training/download_ext.sh      # 외부 잡음 → work/ext/curated
-bash training/prepare_data.sh      # → work/dataset, work/pseudo_babble6
-bash training/train.sh B_shaped    # → work/runs/B_shaped/g_best (약 3.5시간, RTX 5090)
-```
-
-- **출발점**: `weights/pretrained_dns/g_best_dns` (MP-SENet 공식 DNS 가중치)
-- **학습 데이터**: 6만 개, 각 2초입니다.
-  - 챌린지 Train 음성·잡음을 씁니다.
-  - 합성 babble이 20%입니다(3–8명, 평가용 화자 10명은 제외).
-  - 외부 사람 소리 잡음이 45%입니다. SNR은 절반을 대회 SNR ±2.5 dB에서, 나머지 절반을 −5~20 dB에서 뽑습니다.
-- **목표**:
-  - B는 `shaping.shape(clean, use_gate=False)`로 성형한 clean입니다(400 Hz 고역통과, −20 dB 하한 + 625 Hz 위 −29 dB 선반).
-  - A는 clean 그대로입니다.
-- **손실**: 공식 MP-SENet과 같습니다. 크기, 위상, 복소, 일관성, 시간 손실에 PESQ 판별기 0.05를 더합니다.
-  - 판별기는 PESQ(진짜 clean, 출력)를 학습합니다.
-  - DNS 공개본에는 판별기가 없어서, 처음 2,000 step은 판별기만 학습합니다.
-- **최적화**: AdamW, lr 1e-4, 1,000 step마다 ×0.99, batch 4, 40,000 step입니다.
-- **가중치 선택**: 2,500 step마다 실제 Validation과 가짜 새 잡음 점수를 재서, 둘의 평균이 가장 높은 가중치를 `g_best`로 저장합니다.
-- **공식 코드와 다른 점**:
-  - 공식 블록은 `MultiheadAttention(batch_first=False)`라서 배치 안 샘플끼리 어텐션이 섞입니다. 그래서 생성기를 샘플 하나씩 호출해 batch 1로 추론할 때와 같게 만들었습니다. 이렇게 하면 batch 4에서 나던 메모리 부족도 사라집니다.
-  - 모델 구조와 가중치의 의미는 바꾸지 않았습니다.
-  - 데이터를 읽을 때 librosa 대신 soundfile을 씁니다.
-- **환경**: NVIDIA RTX 5090 32GB 1장, PyTorch 2.13 (CUDA 13.0)입니다. 변형당 약 3시간 27분이 걸렸습니다.
-
-## 외부 데이터 (학습에만 사용)
-
-| 코퍼스 | 쓴 부분 | 라이선스 |
-|---|---|---|
-| [ESC-50](https://github.com/karolpiczak/ESC-50) | snoring, crying_baby, coughing, laughing, breathing, sneezing (240개) | CC BY-NC 3.0 |
-| [VocalSound](https://github.com/YuanGongND/vocalsound) 16 kHz | 6개 범주 각 400개 (2,400개) | CC BY-SA 4.0 |
-| [DEMAND](https://zenodo.org/records/1227121) 16 kHz | PCAFETER, PRESTO, OMEETING (10초 조각 1,440개) | CC BY-SA 3.0 |
-| [MP-SENet](https://github.com/yxlu-0102/MP-SENet) | 코드와 DNS 사전학습 가중치 | MIT |
-
-- 히든 테스트 잡음 자체일 가능성이 높은 Hu 코퍼스 원본(N1–17, N83–93)과 NOISEX-92 babble은 쓰지 않았습니다.
-- 히든 잡음을 이렇게 추정한 근거는 `docs/히든잡음_대응전략.md`에 있습니다.
+- **GAP-URGENet 코드·가중치**: MIT (`model/LICENSE_gap-urgenet`). TF-GridNet은 ESPnet 유래입니다(`model/LICENSE_espnet`).
+- **성형 필터**: 이 저장소 2차 제출본(`submission-2`)의 `training/shaping.py`입니다.

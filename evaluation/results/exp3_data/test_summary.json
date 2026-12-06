@@ -1,0 +1,70 @@
+{
+  "validation": {
+    "test_original_pesq": 3.41186546552472,
+    "test_original_snr": 20.22631529562734,
+    "test_best_pesq": 3.411862947591921,
+    "test_best_snr": 20.226315297445094,
+    "diff_pesq": -2.5179327988043063e-06,
+    "diff_ci95": 4.606497422306922e-06,
+    "files_better": 65,
+    "files": 164
+  },
+  "unseen": {
+    "test_original_pesq": 3.3720784587104147,
+    "test_original_snr": 19.57853284568176,
+    "test_best_pesq": 3.3720849687006416,
+    "test_best_snr": 19.57853284507158,
+    "diff_pesq": 6.509990226931688e-06,
+    "diff_ci95": 9.615828529856385e-06,
+    "files_better": 79,
+    "files": 164
+  },
+  "args": {
+    "speech_dirs": [
+      "data/external/zeroth"
+    ],
+    "noise_dirs": [
+      "data/external/musan/noise",
+      "data/external/noise_other"
+    ],
+    "known_noise_dirs": [
+      "data/external/noise_task"
+    ],
+    "known_ratio": 0.35,
+    "speech2_dirs": [
+      "data/challenge/train/clean"
+    ],
+    "speech2_ratio": 0.5,
+    "babble_ratio": 0.2,
+    "val_dir": [
+      "data/challenge/validation",
+      "data/external/unseen"
+    ],
+    "test_dir": [
+      "data/challenge/validation",
+      "data/external/unseen"
+    ],
+    "init": "06_predictor_finetune/ckpt/Predictor.pt",
+    "out": "runs/exp3_data",
+    "epochs": 30,
+    "samples_per_epoch": 8000,
+    "seconds": 3.0,
+    "batch": 4,
+    "accum": 2,
+    "lr": 1e-05,
+    "patience": 8,
+    "snr": [
+      -5.0,
+      20.0
+    ],
+    "quiet_weight": 0.0,
+    "metric_weight": 0.0,
+    "d_lr": 0.0005,
+    "d_warmup": 500,
+    "workers": 8,
+    "seed": 42,
+    "resume": false,
+    "limit_eval": 0,
+    "eval_batch": 16
+  }
+}

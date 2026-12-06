@@ -1,10 +1,7 @@
-# Tested with Python 3.12.7 (Linux, RTX 5090 / CUDA 13.0) — 2026-12-04
-torch==2.13.0
-numpy==1.26.4
-scipy==1.13.1
-pandas==3.0.5
+# 추론(inference.py)에 필요한 패키지만 적었습니다. Python 3.12에서 확인했습니다.
+# GPU가 없거나 CUDA 버전이 다르면 torch만 맞는 빌드로 먼저 설치하세요. 예 (CPU):
+#   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0
+numpy==2.5.4
+scipy==1.18.1
 soundfile==0.14.0
-pesq==0.0.4
-joblib==1.4.2
-rich==15.0.0
-matplotlib==3.9.2

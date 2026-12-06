@@ -1,0 +1,6 @@
+# 채점(evaluation/eval_pesq.py)과 학습(training/)에만 필요합니다. 추론에는 필요 없습니다.
+-r requirements.txt
+cython
+pesq==0.0.4        # NumPy 2용 휠이 없어 소스 빌드 필요: pip install --no-binary pesq --no-build-isolation pesq
+torchaudio==2.8.0  # 학습 손실(model/loss_factory.py)
+soxr               # training/prepare_noise.py

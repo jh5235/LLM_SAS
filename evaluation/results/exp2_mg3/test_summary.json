@@ -1,0 +1,46 @@
+{
+  "test_original_pesq": 3.4118624991033135,
+  "test_original_snr": 20.22631530857299,
+  "test_best_pesq": 3.3739647145678355,
+  "test_best_snr": 20.315829435403597,
+  "diff_pesq": -0.0378977845354778,
+  "diff_ci95": 0.02096847424465783,
+  "files_better": 65,
+  "files": 164,
+  "args": {
+    "speech_dirs": [
+      "data/external/zeroth"
+    ],
+    "noise_dirs": [
+      "data/external/noise_known"
+    ],
+    "known_noise_dirs": [
+      "data/external/noise_known"
+    ],
+    "known_ratio": 0.5,
+    "val_dir": "06_predictor_finetune/data/challenge/train",
+    "test_dir": "06_predictor_finetune/data/challenge/validation",
+    "init": "06_predictor_finetune/ckpt/Predictor.pt",
+    "out": "runs/exp2_mg3",
+    "epochs": 100,
+    "samples_per_epoch": 8000,
+    "seconds": 3.0,
+    "batch": 4,
+    "accum": 2,
+    "lr": 1e-05,
+    "patience": 15,
+    "snr": [
+      -5.0,
+      20.0
+    ],
+    "quiet_weight": 0.0,
+    "metric_weight": 3.0,
+    "d_lr": 0.0005,
+    "d_warmup": 500,
+    "workers": 6,
+    "seed": 42,
+    "resume": false,
+    "limit_eval": 0,
+    "eval_batch": 4
+  }
+}
