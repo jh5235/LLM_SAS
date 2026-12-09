@@ -142,7 +142,7 @@ class TFGridNet(nn.Module):
         
         batch = batch.permute(0,3,2,1)  # [B, F, T, 2]
 
-        output = torch.istft(batch[...,0] + 1j*batch[...,1], nfft, nhop, nfft, torch.hann_window(nfft).to(x.device))
+        output = torch.istft(batch[...,0] + 1j*batch[...,1], nfft, nhop, nfft, torch.hann_window(nfft).to(x.device), length=n_samples)
         output = output * std_
         
         output = torch.nn.functional.pad(output, (0, n_samples-output.shape[-1]))
