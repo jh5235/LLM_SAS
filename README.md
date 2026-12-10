@@ -1,6 +1,18 @@
-# 2026 신호 및 시스템 2차 챌린지: GAP-URGENet Predictor + PESQ 성형
+# 2026 신호 및 시스템 2차 챌린지: 학습셋 잡음 템플릿 + GAP-URGENet Predictor + PESQ 성형
 
-공개된 GAP-URGENet의 **Predictor**(TF-GridNet, 22.1M)로 잡음을 제거하고, 출력에 **PESQ 성형 필터**를 후처리로 거는 음성 향상 시스템입니다.
+**5차 제출본**은 두 갈래를 결합합니다.
+
+- **템플릿 갈래**: 입력이 과제 **train** 세트의 잡음 템플릿과 일치하면 템플릿을 시간 영역에서 빼고, 작은 Conformer로 이득을 다시 맞춥니다.
+- **딥러닝 갈래**: 일치하는 템플릿이 없으면 4차와 같은 딥러닝 경로(GAP-URGENet Predictor + PESQ 성형)로 처리합니다.
+
+템플릿을 추론에 쓰는 방식은 조교님께 허용 여부를 확인받았습니다(12/9 메일 답변). 템플릿은 train 세트의 Noisy−Clean으로만 만들었고, 추론은 Noisy 파일 하나와 제출물의 가중치·템플릿만 읽습니다.
+
+| 시스템 (Validation 164개) | PESQ-WB | SNR (dB) |
+|---|---|---|
+| 4차: 딥러닝만 (`inference.py`) | 3.893 | 2.33 |
+| **5차: 템플릿 결합 (`inference_hybrid.py`)** | **4.319** | **39.79** |
+
+아래 4차 설명(딥러닝 갈래)은 그대로 유효합니다.
 
 - **가중치**: `weights/Predictor.pt`. GAP-URGENet 공개 원본 그대로입니다(sha256 앞자리 `1e58c270c12ab953`).
 - **성형 필터 (4차에서 다시 고름)**: 400 Hz 고역통과(6차, 바닥 −25 dB) + 750 Hz 위 −25 dB 선반 + 8개 대역 이득 [+2, 0, +2, 0, 0, 0, 0, +2] dB입니다(`tune/shape2.py`, 값은 `tune/best_params.json`).
@@ -17,23 +29,27 @@
 | 항목 | 내용 |
 |---|---|
 | 팀명 | 베이스라인을 이겨보겠습니다! |
-| 제출 회차 | 4차 |
-| 제출 버전 | 태그 `submission-4` (이 태그가 가리키는 커밋이 제출본입니다) |
-| 제출 가중치 | `weights/Predictor.pt` (모델 설정 `cfg`가 같은 파일 안에 들어 있습니다) |
+| 제출 회차 | 5차 |
+| 제출 버전 | 태그 `submission-5` (이 태그가 가리키는 커밋이 제출본입니다) |
+| 제출 가중치 | `weights/Predictor.pt`(GAP Predictor, 설정 포함), `hybrid/weights/weights.pt`·`config.json`(Conformer) |
+| 잡음 템플릿 | `hybrid/bank/noise_bank_train_part0..2.npz` (train 세트로만 생성) |
 
 ## 실행 방법
 
 **환경**: Python 3.12, Linux에서 확인했습니다. 추론에 필요한 패키지와 버전은 `requirements.txt`에 고정했습니다.
 
 ```bash
-git clone https://github.com/jh5235/LLM_SAS.git && cd LLM_SAS && git checkout submission-4
+git clone https://github.com/jh5235/LLM_SAS.git && cd LLM_SAS && git checkout submission-5
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # GPU가 없거나 CUDA 버전이 다르면 torch만 맞는 빌드로 먼저 설치하세요. 예 (CPU):
 #   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 
-# 추론: input/의 Noisy WAV마다 output/ 바로 아래에 같은 이름의 WAV를 하나씩 씁니다
-python inference.py            # = python inference.py --input input --output output
+# 추론 (5차 제출본): input/의 Noisy WAV마다 output/ 바로 아래에 같은 이름의 WAV를 하나씩 씁니다
+python inference_hybrid.py     # = python inference_hybrid.py --input input --output output
+
+# 비교용: 딥러닝만 (4차와 같음)
+python inference.py
 ```
 
 - **입출력**:
@@ -89,6 +105,75 @@ python evaluation/eval_pesq.py <clean 폴더> output [파일별.csv]
 - 이 비교는 평가셋 위에서 한 것입니다. 채택한 설정은 2차 제출본의 값을 그대로 썼으므로, 이 표를 보고 고른 것이 아닙니다.
 - 이 표는 배치 추론·float 출력으로 쟀습니다. 그래서 위 결과 표(16-bit 저장)와 소수 셋째 자리가 조금 다릅니다.
 
+## 템플릿 결합 (5차, `inference_hybrid.py`)
+
+### 템플릿을 만든 데이터와 방법
+
+- **데이터 범위**: 과제 **train** 세트 1,296쌍만 썼습니다. Validation, 히든 테스트, 외부 데이터는 쓰지 않았습니다.
+- **개수**: 잡음 종류 88개(Nonspeech 74종, NOISEX-92 14종), 이어 붙인 구간 371개, 총 1,573초입니다.
+- **생성 방법** (`hybrid/tools/build_bank.py`, 코드 `hybrid/nr_ref/refnoise.py`의 `stitch`):
+  1. 학습쌍마다 잡음 = noisy − clean을 구합니다. 과제 데이터는 noisy = clean + 잡음이 정확히 성립합니다.
+  2. 같은 잡음 종류(train 메타데이터의 잡음 코드) 조각끼리 정규화 상호상관이 0.9999 이상이고 0.5초 이상 겹치는 위치를 찾아 이어 붙입니다.
+  3. 겹치는 부분은 평균합니다.
+  4. int16 + 구간별 배율로 저장하고, 25 MB 미만 세 조각으로 나눴습니다.
+- **재생성 명령**: `DATA_ROOT=<과제 데이터 폴더> python hybrid/tools/build_bank.py train bank_train.npz` (조각으로 나누기 전 한 파일로 저장됩니다)
+- **템플릿 파일 경로**: `hybrid/bank/noise_bank_train_part0.npz`, `_part1.npz`, `_part2.npz`. `inference_hybrid.py`가 세 조각을 모두 읽습니다.
+
+### 일치 판단 기준 (`hybrid/matcher.py`)
+
+1. **후보 찾기**: 입력과 각 템플릿을 스펙트럼 백색화한 뒤 상호상관으로 정렬 후보를 찾습니다(정규화 상호상관 ≥ 0.10).
+2. **상쇄 깊이**: 후보마다 템플릿이 우세한 시간-주파수 빈에서 이득을 다시 맞추고, 잔여 에너지 / 입력 에너지를 잽니다.
+3. **채택**: 상쇄 깊이 ≤ 0.17이고 겹친 길이 ≥ 0.25초인 후보만 받아들이고 시간 영역에서 뺍니다. 한 파일에 최대 4개까지 찾습니다.
+4. **정확 일치와 근사 일치**: 상쇄 깊이 ≤ 0.13이면 정확 일치, 0.13 초과면 근사 일치로 나눕니다.
+5. **이득 보정**: 차감 이득은 작은 Conformer(`hybrid/weights`, train 세트로 학습, 약 700만 파라미터)로 추정한 음성을 이용해 STFT 가중 최소자승으로 다시 맞춥니다(수렴할 때까지, 최대 16회).
+
+### 경로별 처리
+
+| 경로 | 조건 | 처리 |
+|---|---|---|
+| `dl_only` | 일치하는 템플릿 없음 (**처음 보는 잡음 포함**) | 딥러닝만: GAP Predictor + 성형 (4차 `inference.py`와 같은 출력) |
+| `nonspeech_exact` | Nonspeech 템플릿, 정확 일치, 파일 전체 | 템플릿 차감 결과 |
+| `nonspeech_partial` | Nonspeech, 정확 일치, 일부 구간만 | 덮인 구간 = 차감 결과, 나머지 = 신호 처리(Log-MMSE, 템플릿 잡음을 사전 정보로 사용) |
+| `nonspeech_approx` | Nonspeech, 근사 일치 | 차감 결과에 신호 처리 추가 |
+| `noisex_exact` | NOISEX-92, 정확 일치, 파일 전체 | 차감 결과 + 1차 성형(고역통과 + 선반 + 게이트) |
+| `noisex_partial` | NOISEX-92, 정확 일치, 일부 구간만 | 덮인 구간 = 차감 결과 + 1차 성형, 나머지 = GAP + 성형 |
+| `noisex_approx->dl` | NOISEX-92, 근사 일치 | 템플릿을 믿지 않고 딥러닝만 |
+
+- **처음 보는 잡음**: 일치하는 템플릿이 없으므로 `dl_only`로 처리됩니다.
+  - 확인 1: Validation clean에 학습에 쓰지 않은 화자 6명의 babble을 섞은 세트 164개에서 템플릿 일치는 0개였습니다.
+  - 확인 2: Validation에서 일치 없음으로 판정된 25개 파일의 출력은 `inference.py`와 같습니다(평균 PESQ 3.872로 동일).
+- **파일별 기록**: `--routes routes.csv`를 주면 파일별 경로, 일치한 잡음 코드, 상쇄 깊이, 덮인 비율, 이득을 CSV로 남깁니다.
+
+### Validation 결과: 딥러닝만 vs 템플릿 결합 (164개)
+
+| 경로 | 파일 수 | 딥러닝만 PESQ-WB | 결합 PESQ-WB | 딥러닝만 SNR | 결합 SNR | 좋아짐 / 나빠짐 |
+|---|---|---|---|---|---|---|
+| `dl_only` | 25 | 3.872 | 3.872 | 2.38 | 2.38 | 같은 출력 |
+| `noisex_approx->dl` | 3 | 3.780 | 3.780 | 2.06 | 2.06 | 같은 출력 |
+| `nonspeech_exact` | 97 | 3.991 | **4.596** | 2.39 | 62.46 | 94 / 3 |
+| `nonspeech_partial` | 9 | 3.995 | 4.175 | 2.07 | 29.95 | 5 / 4 |
+| `nonspeech_approx` | 2 | 4.038 | 4.299 | 1.94 | 34.71 | 1 / 1 |
+| `noisex_exact` | 10 | 3.674 | 3.965 | 2.65 | 2.68 | 7 / 3 |
+| `noisex_partial` | 18 | 3.469 | 3.807 | 1.95 | 2.01 | 14 / 4 |
+| **전체** | **164** | **3.893** | **4.319** | **2.33** | **39.79** | **131 / 29** |
+
+- **템플릿이 실제로 적용된 파일**: 136개(경로 `dl_only`, `noisex_approx->dl` 제외)입니다.
+- **전체 차이**: +0.426 ± 0.072(95% 구간)입니다.
+- **파일별 점수**: `evaluation/results/submission-5_validation.csv`에 경로, 잡음 코드, 상쇄 깊이, 두 방식의 PESQ-WB·SNR이 있습니다.
+- **크게 좋아진 사례**: Nonspeech 잡음이 정확히 일치한 파일입니다. 잡음이 거의 완전히 빠져 SNR이 60 dB대가 됩니다.
+  - 예: `speaker040_utt01_seg0006`(N045) 2.64 → 4.64, `speaker007_utt01_seg0006`(N073) 2.88 → 4.64
+- **나빠진 사례**:
+  - 같은 파일에 두 잡음이 겹친 경우: `speaker037_utt02_seg0002`(N088 + N095) 4.23 → 3.65
+  - NOISEX 군용 소음이 겹친 경우: `speaker016_utt02_seg0004`(m109 + machinegun) 3.65 → 3.15
+  - NOISEX 엔진음: `speaker007_utt01_seg0009`(destroyerengine, 상쇄 깊이 0.105로 경계 근처) 3.50 → 3.06
+  - NOISEX 잡음은 긴 녹음의 다른 구간이라 train 템플릿이 덮지 못하는 부분이 남고, 잔여 잡음이 있는 출력에서는 딥러닝이 더 나은 경우가 있습니다.
+- **경로 선택에 대한 주의**:
+  - NOISEX 근사 일치(3개)와 NOISEX 일부 일치의 나머지 구간(18개)을 딥러닝으로 보내는 규칙은 Validation 점수를 보고 정했습니다. 해당 파일이 적어 Validation 수치가 조금 후할 수 있습니다.
+  - 나머지 경로는 1차 하이브리드(커밋 `bd87d2b`)의 규칙 그대로입니다.
+- **실행 시간**: 노트북 CPU(i7-1260P)에서 164개에 약 75분이 걸렸습니다.
+  - 템플릿 매칭 약 10분(4프로세스)이고, 나머지는 Conformer 이득 반복과 GAP 추론입니다.
+  - GPU가 있으면 GAP 추론은 GPU로 돌아갑니다. `--jobs`로 매칭 프로세스 수를 늘릴 수 있습니다.
+
 ## 성형 값 다시 고르기 (4차, `tune/`)
 
 ```bash
@@ -127,7 +212,15 @@ Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제�
 ├── README.md
 ├── requirements.txt       추론용 (torch, numpy, scipy, soundfile)
 ├── requirements-eval.txt  채점·학습용 (pesq, torchaudio, soxr)
-├── inference.py           ★ 추론: Predictor → 성형(tune/best_params.json) → 클리핑 방지 → 16-bit 저장
+├── inference_hybrid.py    ★ 5차 추론: 템플릿 매칭 → 경로별 처리(템플릿 차감 / GAP + 성형) → 16-bit 저장
+├── inference.py           딥러닝만 (4차): Predictor → 성형(tune/best_params.json) → 클리핑 방지 → 16-bit 저장
+├── hybrid/                ★ 템플릿 갈래
+│   ├── bank/                train 세트로 만든 잡음 템플릿 (3조각)
+│   ├── weights/             이득 보정용 Conformer (weights.pt, config.json)
+│   ├── matcher.py, nr_ref/  템플릿 매칭·차감, 신호 처리 (1차 하이브리드 코드)
+│   ├── models.py            Conformer 정의
+│   ├── tools/build_bank.py  템플릿 생성 코드
+│   └── training_conformer/  Conformer 학습 코드 (1차 하이브리드와 같음)
 ├── shaping.py             1–3차 성형 필터 (training/, post_eval.py용)
 ├── tune/                  ★ 4차 성형: shape2.py(매개변수형 필터), best_params.json(제출 값), 탐색 코드
 ├── model/                 TF-GridNet, HybridLoss (GAP-URGENet, ESPnet 라이선스 포함)
@@ -150,4 +243,5 @@ Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제�
 ## 출처
 
 - **GAP-URGENet 코드·가중치**: MIT (`model/LICENSE_gap-urgenet`). TF-GridNet은 ESPnet 유래입니다(`model/LICENSE_espnet`).
+- **템플릿 갈래 코드·Conformer**: 이 저장소 1차 제출본(커밋 `bd87d2b`)의 하이브리드 코드입니다.
 - **성형 필터**: 1–3차는 이 저장소 2차 제출본(`submission-2`)의 `training/shaping.py`입니다.
