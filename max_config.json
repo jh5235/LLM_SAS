@@ -1,0 +1,33 @@
+{
+ "note": "최종 제출본: 6차 경로(Nonspeech 정확 일치만 템플릿, 나머지 GAP) + flip TTA + PESQ 후처리망(dl, gap_yg)",
+ "tta": {
+  "margin": 0,
+  "shifts": [
+   0
+  ],
+  "flip": true
+ },
+ "routes": {
+  "dl_only": "dl",
+  "dl_only_rep": "dl",
+  "nonspeech_exact": "cur",
+  "nonspeech_partial": "gap_yg",
+  "nonspeech_approx": "gap_yg",
+  "noisex_exact": "gap_yg",
+  "noisex_partial": "gap_yg",
+  "noisex_approx": "gap_yg"
+ },
+ "log": [
+  "5차: 템플릿 결합",
+  "6차: NOISEX·부분 일치는 템플릿 뺀 신호에 GAP, flip TTA",
+  "6차(최종): PESQ 손실 후처리망 추가"
+ ],
+ "pesq_pf": {
+  "path": "weights/pesq_postfilter.pt",
+  "apply": [
+   "dl",
+   "gap_yg"
+  ],
+  "source": "pesqpost/train_pf2.py --name e_lam0.3 --train_sets train,remix1,ext1 --lam 0.3 (18번째 epoch)"
+ }
+}
