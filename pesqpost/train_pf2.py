@@ -43,18 +43,35 @@ def cand(split, key):
     return A.astype(np.float32)
 
 
+SSL_DIMS = {1: (12, 768), 2: (6, 1024)}   # 1 = WavLM-Base+ (4차 출력 입력), 2 = GAP DeWavLM-Omni (Noisy 입력)
+DEW_LAYERS = [4, 8, 12, 16, 20, 24]
+
+
 class SSL(nn.Module):
-    def __init__(self):
+    def __init__(self, kind=1):
         super().__init__()
-        import torchaudio
-        self.m = torchaudio.pipelines.WAVLM_BASE_PLUS.get_model().eval()
+        self.kind = kind
+        if kind == 1:
+            import torchaudio
+            self.m = torchaudio.pipelines.WAVLM_BASE_PLUS.get_model().eval()
+        else:
+            import sys as _s
+            _s.path.insert(0, str(HERE.parent / "06_predictor_finetune/architectures/gap_urgenet"))
+            from models.wavlm.feature_extractor_plc import WavLM_feat
+            self.m = WavLM_feat(str(HERE.parent / "06_predictor_finetune/ckpt/gap/DeWavLM-Omni.pt"),
+                                output_layer=DEW_LAYERS).eval()
         for p in self.m.parameters():
             p.requires_grad_(False)
 
     @torch.no_grad()
     def forward(self, x):
-        fs, _ = self.m.extract_features(x)
-        return torch.stack(fs, 1)  # (B,12,T',768)
+        if self.kind == 1:
+            fs, _ = self.m.extract_features(x)
+        else:
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                fs = self.m(x, sr=16000, mask=False)
+            fs = [f.float() for f in fs]
+        return torch.stack(fs, 1)  # (B,nl,T',D)
 
 
 class PF(nn.Module):
@@ -64,8 +81,9 @@ class PF(nn.Module):
         self.inp = nn.Sequential(nn.Linear(F * (K + 1), H), nn.LayerNorm(H), nn.GELU())
         self.ssl = ssl
         if ssl:
-            self.lw = nn.Parameter(torch.zeros(12))
-            self.sp = nn.Sequential(nn.LayerNorm(768), nn.Linear(768, H))
+            nl, D = SSL_DIMS[int(ssl)]
+            self.lw = nn.Parameter(torch.zeros(nl))
+            self.sp = nn.Sequential(nn.LayerNorm(D), nn.Linear(D, H))
         self.rnn = nn.GRU(H, H, num_layers=2, batch_first=True, bidirectional=True)
         self.out_g = nn.Linear(2 * H, F)
         nn.init.zeros_(self.out_g.weight); nn.init.zeros_(self.out_g.bias)
@@ -115,6 +133,8 @@ def main():
     p.add_argument("--patience", type=int, default=6)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--train_sets", default="train,remix1")
+    p.add_argument("--init", default="", help="이어서 학습할 runs/<이름> (같은 구조)")
+    p.add_argument("--hold_sets", default="", help="고르기 분할을 정할 세트 (기본: train_sets 전체)")
     a = p.parse_args()
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed)
     dev = "cuda"
@@ -127,9 +147,14 @@ def main():
         d["K"] = np.stack([cand(split, k) for k in keys], 1)  # (N,K,L)
         return d
 
-    tr = [prep(s_) for s_ in a.train_sets.split(",")]
-    codes = np.unique(np.concatenate([d["noise"] for d in tr]))
+    names_tr = a.train_sets.split(",")
+    tr = [prep(s_) for s_ in names_tr]
+    hs = [n for n in (a.hold_sets or a.train_sets).split(",") if n in names_tr]
+    codes = np.unique(np.concatenate([d["noise"] for d, n in zip(tr, names_tr) if n in hs]))
     hold = set(np.random.default_rng(123).choice(codes, max(1, len(codes) // 5), replace=False))
+    for d, n in zip(tr, names_tr):   # hold_sets 밖의 세트: 같은 고르기 분할을 유지하려고 따로 20%를 뺌
+        if n not in hs:
+            c2 = np.unique(d["noise"]); hold |= set(np.random.default_rng(124).choice(c2, max(1, len(c2) // 5), replace=False))
     def part(sel):
         return {k: np.concatenate([d[k][np.array([(n in hold) == sel for n in d["noise"]])] for d in tr])
                 for k in ("K", "X", "C")}
@@ -138,14 +163,14 @@ def main():
     s_base, _ = score(S["C"], S["K"][:, 0])
     print(f"고르기 세트 4차 기준 {s_base.mean():.4f}", flush=True)
 
-    ssl = SSL().to(dev) if a.ssl else None
-    model = PF(len(keys), a.hid, bool(a.ssl)).to(dev)
+    ssl = SSL(a.ssl).to(dev) if a.ssl else None
+    model = PF(len(keys), a.hid, a.ssl).to(dev)
     print(f"학습 파라미터 {sum(p.numel() for p in model.parameters() if p.requires_grad)/1e6:.2f}M", flush=True)
     lossf = PesqLoss(1.0, sample_rate=16000).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
 
     def fwd(Kc, X):
-        sf = ssl(Kc[:, 0]) if ssl is not None else None
+        sf = None if ssl is None else ssl(Kc[:, 0] if ssl.kind == 1 else X)
         return model(Kc, X, sf)
 
     def run(D, bs=16):
@@ -159,6 +184,10 @@ def main():
         return np.concatenate(out_)
 
     best, best_ep, bad, log = s_base.mean(), 0, 0, []
+    if a.init:   # 이미 학습한 모델에서 이어서 학습 (재활용). 시작점 점수를 기준으로 삼아, 나빠지면 시작점이 남음
+        model.load_state_dict(torch.load(HERE / "runs" / a.init / "best.pt", map_location=dev))
+        p0, _ = score(S["C"], run(S)); best = p0.mean()
+        print(f"시작점 {a.init}: 고르기 PESQ {best:.4f}", flush=True)
     torch.save(model.state_dict(), out / "best.pt")
     n = len(T["K"])
     for ep in range(1, a.epochs + 1):

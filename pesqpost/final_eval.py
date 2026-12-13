@@ -21,15 +21,17 @@ p.add_argument("--apply", default="dl,gap_yg")
 p.add_argument("--out", default=None)
 a = p.parse_args()
 
-R = json.load(open(Path(a.run) / "result.json"))
-args = R["args"]
-assert len(R.get("keys", ["pred"])) == 1, "최종 경로에는 후보 1개(pred) 후처리망만 지원"
-args.setdefault("hid", 256); args.setdefault("ssl", 0)
-assert not args.get("gen"), "생성형 입력 후처리망은 지원하지 않음"
 dev = "cuda"
-model = PF(1, args["hid"], bool(args["ssl"])).to(dev).eval()
-model.load_state_dict(torch.load(Path(a.run) / "best.pt", map_location=dev))
-ssl = SSL().to(dev) if args["ssl"] else None
+MODELS = []   # --run 에 쉼표로 여러 개를 주면 출력을 평균
+for run in a.run.split(","):
+    R = json.load(open(Path(run) / "result.json"))
+    args = R["args"]
+    assert len(R.get("keys", ["pred"])) == 1, "최종 경로에는 후보 1개(pred) 후처리망만 지원"
+    args.setdefault("hid", 256); args.setdefault("ssl", 0)
+    assert not args.get("gen"), "생성형 입력 후처리망은 지원하지 않음"
+    model = PF(1, args["hid"], int(args["ssl"])).to(dev).eval()
+    model.load_state_dict(torch.load(Path(run) / "best.pt", map_location=dev))
+    MODELS.append((model, SSL(int(args["ssl"])).to(dev) if args["ssl"] else None))
 apply = set(a.apply.split(","))
 
 rows = list(csv.DictReader(open(a.routes, encoding="utf-8")))
@@ -48,8 +50,11 @@ with torch.no_grad():
         ii = idx[s:s + 16]
         b = torch.from_numpy(B[ii]).to(dev)[:, None]
         x = torch.from_numpy(X[ii]).to(dev)
-        sf_ = ssl(b[:, 0]) if ssl is not None else None
-        Y[ii] = model(b, x, sf_)[0].cpu().numpy()
+        acc = 0
+        for model, ssl in MODELS:
+            sf_ = None if ssl is None else ssl(b[:, 0] if ssl.kind == 1 else x)
+            acc = acc + model(b, x, sf_)[0]
+        Y[ii] = (acc / len(MODELS)).cpu().numpy()
 pb, sb = score(C, B); py, sy = score(C, Y)
 groups = sorted(set(r["group"] for r in rows))
 print(f"후처리망 적용 {len(idx)}/{len(rows)}개 (레시피 {sorted(apply)})")

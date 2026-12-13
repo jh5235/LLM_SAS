@@ -1,12 +1,12 @@
-"""6차(최종) 제출 추론. 이 파일 하나만 실행하면 됩니다.
+"""7차(최종) 제출 추론. 이 파일 하나만 실행하면 됩니다.
 
   python inference.py                       # = --input input --output output
   python inference.py --input <noisy 폴더> --output <출력 폴더> [--routes routes.csv] [--no_pf]
 
 처리 내용은 inference_max.py와 같습니다(설정: max_config.json).
   - 학습셋(train) 잡음 템플릿과 정확히 일치하는 Nonspeech 파일: 템플릿 차감 (5차와 같음)
-  - 일부·근사 일치, NOISEX 일치: 템플릿을 뺀 신호에 GAP-URGENet Predictor(flip TTA) + 성형 + PESQ 후처리망
-  - 일치 없음(처음 보는 잡음 포함): GAP-URGENet Predictor(flip TTA) + 성형 + PESQ 후처리망
+  - 일부·근사 일치, NOISEX 일치: 템플릿을 뺀 신호에 GAP-URGENet Predictor(flip TTA) + 성형 + PESQ 후처리망 4개 평균
+  - 일치 없음(처음 보는 잡음 포함): GAP-URGENet Predictor(flip TTA) + 성형 + PESQ 후처리망 4개 평균
 --no_pf: 후처리망을 끈 비교용 출력. 비교용 이전 회차: 4차 딥러닝 단독 = inference_dl.py, 5차 = inference_hybrid.py
 """
 import os

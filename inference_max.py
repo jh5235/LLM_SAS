@@ -55,9 +55,10 @@ def main():
     pf, pf_apply = None, set()
     if cfg.get("pesq_pf") and not a.no_pf:   # 최종 제출본: 딥러닝 출력 위 PESQ 후처리망
         from max.pesqpf import PesqPostFilter
-        pf = PesqPostFilter(HERE / cfg["pesq_pf"]["path"], device)
-        pf_apply = set(cfg["pesq_pf"].get("apply", ["dl", "gap_yg"]))
-        print(f"PESQ 후처리망: {cfg['pesq_pf']['path']} (레시피 {sorted(pf_apply)})")
+        c = cfg["pesq_pf"]
+        pf = PesqPostFilter(c["models"], HERE, device, c.get("dewavlm"))
+        pf_apply = set(c.get("apply", ["dl", "gap_yg"]))
+        print(f"PESQ 후처리망 {len(c['models'])}개 평균 (레시피 {sorted(pf_apply)})")
 
     rows = []
     ctx = get_context("fork" if hasattr(os, "fork") else "spawn")

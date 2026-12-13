@@ -1,13 +1,13 @@
-# 2026 신호 및 시스템 2차 챌린지: 학습셋 잡음 템플릿 + GAP-URGENet Predictor + PESQ 성형 + PESQ 손실 후처리망
+# 2026 신호 및 시스템 2차 챌린지: 학습셋 잡음 템플릿 + GAP-URGENet Predictor + PESQ 성형 + PESQ 손실 후처리망 4개 평균
 
-**6차(최종) 제출본**은 5차의 템플릿 결합 위에서 딥러닝 갈래를 바꿨습니다. 구조 그림은 `docs/fig_model.png`에 있습니다.
+**7차(최종) 제출본**은 6차와 같은 구조에서 PESQ 후처리망을 **4개로 늘려 출력을 평균**합니다(아래 "7차" 절). 나머지는 6차와 같고, 구조 그림은 `docs/fig_model.png`에 있습니다.
 
 - **템플릿 갈래 (5차와 같음)**: Nonspeech 잡음 템플릿과 **정확히** 일치하는 파일만 템플릿 차감 결과를 그대로 씁니다.
 - **딥러닝 갈래 (6차에서 바꿈)**: 나머지 파일은 모두 이 갈래로 처리합니다. 처음 보는 잡음은 일치하는 템플릿이 없으므로 항상 이 갈래입니다.
   1. **입력**: 일치 없음이면 Noisy 그대로, 일부·근사 일치와 NOISEX 일치이면 템플릿을 뺀 신호를 넣습니다.
   2. **GAP Predictor + flip TTA**: f(x)와 −f(−x)의 평균을 씁니다.
   3. **PESQ 성형**: 4차와 같습니다.
-  4. **PESQ 손실 후처리망 (새로 학습)**: 시간-주파수 칸별 이득을 곱해 세부를 조정합니다. 양방향 GRU, 224만 파라미터, `weights/pesq_postfilter.pt`입니다.
+  4. **PESQ 손실 후처리망 4개 평균 (7차)**: 각각 시간-주파수 칸별 이득을 곱해 세부를 조정하고(양방향 GRU), 네 출력을 평균합니다. 가중치는 `weights/pesqpf/`에 있습니다. 그중 하나는 GAP의 DeWavLM 특징을 함께 씁니다(`weights/dewavlm/`).
 
 템플릿을 추론에 쓰는 방식은 조교님께 허용 여부를 확인받았습니다(12/9 메일 답변). 템플릿은 train 세트의 Noisy−Clean으로만 만들었고, 추론은 Noisy 파일 하나와 제출물의 가중치·템플릿만 읽습니다.
 
@@ -16,13 +16,15 @@
 | 4차: 딥러닝만 (`inference_dl.py`) | 3.893 | 2.33 | 3.846 | 3.925 |
 | 5차: 템플릿 결합 (`inference_hybrid.py`) | 4.319 | 39.79 | 3.845 | 3.924 |
 | 6차 경로 + flip TTA, 후처리망 없음 (`inference.py --no_pf`) | 4.391 | 37.85 | 3.851 | 3.927 |
-| **6차(최종): 위 + PESQ 후처리망 (`inference.py`)** | **4.411** | **37.66** | **3.924** | **3.997** |
+| 6차: 위 + PESQ 후처리망 1개 (`submission-6`) | 4.411 | 37.66 | 3.924 | 3.997 |
+| **7차(최종): 위 + PESQ 후처리망 4개 평균 (`inference.py`)** | **4.423** | **37.67** | **3.953** | **4.017** |
 
 - **unseen**과 **unknown**은 처음 보는 잡음에서의 성능을 보려고 직접 만든 세트입니다.
   - 공통: 과제 Validation clean에 학습에 쓰지 않은 잡음을 SNR 0/5/10/15 dB로 섞었습니다.
   - unseen(164개): babble과 Nonspeech 6종입니다.
   - unknown(656개): ESC-50 환경음 5개 범주입니다.
   - 이 세트들에서는 템플릿 일치가 0개라 모두 딥러닝 갈래로 처리됩니다.
+- **fresh1**(400개): 7차 후보를 고른 뒤 확인용으로 만든 세트입니다. Zeroth-Korean test 화자 10명과 학습에 쓰지 않은 DNS·WHAM! 잡음으로 만들었습니다. 6차 3.918 → 7차 3.941입니다.
 - **최종본 선택 근거**: 후처리망은 학습 세트에서 잡음 종류 20%를 통째로 뺀 "고르기 세트"의 공식 PESQ-WB로 골랐습니다. Validation·unseen·unknown은 마지막 확인에만 썼습니다.
   - 후처리망을 붙이기 전(6차 경로 + flip) 대비: unseen +0.073 ± 0.023(95% 구간, 164개 중 137개 향상), unknown +0.071 ± 0.008(656개 중 530개 향상), Validation +0.020 ± 0.012입니다.
 - **SNR이 낮은 이유**: 딥러닝 갈래는 PESQ-WB를 위해 400–750 Hz 밖을 크게 줄입니다(성형). 그래서 SNR은 2 dB 안팎입니다. Validation 평균 SNR이 높은 것은 템플릿 차감 파일(60 dB대) 때문입니다.
@@ -30,10 +32,10 @@
 | 항목 | 내용 |
 |---|---|
 | 팀명 | 베이스라인을 이겨보겠습니다! |
-| 제출 회차 | 6차(최종) |
-| 제출 버전 | 태그 `submission-6` (이 태그가 가리키는 커밋이 제출본입니다) |
-| 제출 가중치 | `weights/Predictor.pt`(GAP Predictor, 설정 포함), `weights/pesq_postfilter.pt`(PESQ 후처리망), `hybrid/weights/weights.pt`·`config.json`(Conformer) |
-| 설정 파일 | `max_config.json`(경로별 처리, TTA, 후처리망 경로), `tune/best_params.json`(성형 값) |
+| 제출 회차 | 7차(최종) |
+| 제출 버전 | 태그 `submission-7` (이 태그가 가리키는 커밋이 제출본입니다) |
+| 제출 가중치 | `weights/Predictor.pt`(GAP Predictor, 설정 포함), `weights/pesqpf/*.pt`(PESQ 후처리망 4개), `weights/dewavlm/DeWavLM-Omni.fp16.pt.part00..06`(DeWavLM, fp16, 조각), `hybrid/weights/weights.pt`·`config.json`(Conformer) |
+| 설정 파일 | `max_config.json`(경로별 처리, TTA, 후처리망 4개·DeWavLM 경로), `tune/best_params.json`(성형 값) |
 | 잡음 템플릿 | `hybrid/bank/noise_bank_train_part0..2.npz` (train 세트로만 생성) |
 
 ## 실행 방법
@@ -41,13 +43,13 @@
 **환경**: Python 3.12, Linux에서 확인했습니다. 추론에 필요한 패키지와 버전은 `requirements.txt`에 고정했습니다(5차와 같고, 새로 추가한 패키지는 없습니다).
 
 ```bash
-git clone https://github.com/jh5235/LLM_SAS.git && cd LLM_SAS && git checkout submission-6
+git clone https://github.com/jh5235/LLM_SAS.git && cd LLM_SAS && git checkout submission-7
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # GPU가 없거나 CUDA 버전이 다르면 torch만 맞는 빌드로 먼저 설치하세요. 예 (CPU):
 #   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 
-# 추론 (6차 최종 제출본): input/의 Noisy WAV마다 output/ 바로 아래에 같은 이름의 WAV를 하나씩 씁니다
+# 추론 (7차 최종 제출본): input/의 Noisy WAV마다 output/ 바로 아래에 같은 이름의 WAV를 하나씩 씁니다
 python inference.py            # = python inference.py --input input --output output
 
 # 선택 옵션
@@ -56,6 +58,7 @@ python inference.py --jobs 8              # 템플릿 매칭 프로세스 수 (�
 
 # 비교용
 python inference.py --no_pf    # 후처리망 끔 (6차 경로 + flip TTA)
+git checkout submission-6 && python inference.py   # 6차 제출본 (후처리망 1개)
 python inference_hybrid.py     # 5차 제출본
 python inference_dl.py         # 4차 제출본 (딥러닝만)
 ```
@@ -65,9 +68,11 @@ python inference_dl.py         # 4차 제출본 (딥러닝만)
   - 출력은 같은 파일명, 16 kHz 모노, 입력과 같은 샘플 수의 16-bit PCM WAV입니다. 과제 데이터는 48,000개입니다.
   - `output/`에는 WAV 외에 다른 파일을 쓰지 않습니다.
 - **장치**: GPU가 있으면 GPU를, 없으면 CPU를 씁니다. 파일마다 따로 처리합니다. GPU에서는 계산만 여러 파일을 묶고, 파일끼리 정보를 공유하지 않습니다.
-- **실행 시간**: RTX 5090 + CPU 8프로세스에서 Validation 164개에 약 1분 40초가 걸렸습니다. GPU가 없으면 GAP 추론이 파일당 수십 초라 훨씬 오래 걸립니다.
+- **실행 시간**: RTX 5090 + CPU 8프로세스에서 Validation 164개에 약 1분 45초가 걸렸습니다. CPU만으로도 실행됩니다(파일 2개로 확인, GPU 출력과 최대 차이 0.0002). GPU가 없으면 GAP 추론이 파일당 수십 초라 훨씬 오래 걸립니다.
 - **외부 의존 없음**: 추론 중에 아무것도 내려받지 않고, 절대 경로도 쓰지 않습니다.
-- **가중치 저장 방식**: 가중치(85 MB + 9 MB)는 Git LFS 없이 일반 파일로 들어 있어서, clone만 하면 실제 파일이 받아집니다.
+- **가중치 저장 방식**: Git LFS 없이 일반 파일로 들어 있어서, clone만 하면 실제 파일이 받아집니다.
+  - GAP Predictor 85 MB, 후처리망 4개 62 MB
+  - DeWavLM 631 MB: GitHub 파일당 100 MB 제한 때문에 fp16으로 줄여 90 MB 조각 7개로 나눴고, 추론 때 이어 붙여 읽습니다(`max/dewavlm/extractor.py`). 저장소 전체는 약 0.8 GB이고, clone에 몇 분 걸릴 수 있습니다.
 - **4차 단독 옵션**: `inference_dl.py`에는 `--no_shape`(성형 끔), `--params default`(3차 성형 값)가 있습니다.
 
 ### 채점 (선택)
@@ -114,6 +119,47 @@ python evaluation/eval_pesq.py <clean 폴더> output [파일별.csv]
 - 이 비교는 평가셋 위에서 한 것입니다. 채택한 설정은 2차 제출본의 값을 그대로 썼으므로, 이 표를 보고 고른 것이 아닙니다.
 - 이 표는 배치 추론·float 출력으로 쟀습니다. 그래서 위 결과 표(16-bit 저장)와 소수 셋째 자리가 조금 다릅니다.
 
+## 7차: PESQ 후처리망 4개 평균 (`max/pesqpf.py`, `weights/pesqpf/`)
+
+6차 제출 뒤, 같은 선택 규칙으로 후처리망을 더 학습해 비교했습니다. 이미 학습한 모델은 버리지 않고 이어서 학습했습니다(`train_pf2.py --init`).
+
+### 가설과 비교 (6차 후처리망 대비 차이; 고르기 세트로 고르고 unseen·unknown으로 확인)
+
+| 후보 | 고르기 세트 | unseen | unknown |
+|---|---|---|---|
+| seed만 바꾼 모델 (`e_s1`) | +0.002 | −0.013 | −0.019 |
+| 은닉 512 (`e_h512`) | +0.005 | −0.005 | −0.006 |
+| + GAP DeWavLM 특징 (`e_dew`) | −0.001 | −0.033 | −0.020 |
+| 위 4개 출력 평균 | +0.026 | +0.028 | +0.020 |
+| 4개를 babble 보강 데이터로 이어 학습한 뒤 평균 (**제출**) | **+0.030** | **+0.028** | **+0.017** |
+| DeWavLM 모델을 뺀 3개 평균 | +0.024 | +0.022 | +0.013 |
+
+- **모델 하나는 6차를 넘지 못했습니다.** seed만 바꿔도 unseen 차이가 0.01 넘게 벌어져, 0.01 수준의 단일 모델 차이는 우연일 수 있습니다.
+- **평균은 세 세트 모두에서 올랐습니다.** 서로 다르게 학습한 모델의 오차가 상쇄되는 것으로 봅니다. DeWavLM 모델은 단독으로는 가장 낮았지만, 평균에 넣으면 꾸준히 도움이 됐습니다.
+- **babble 보강**:
+  - 데이터: Zeroth 학습 화자 3~6명의 발화를 겹쳐 3,000개를 만들었습니다(`pesqpost/build_babble.py`). 평가용 babble과 화자가 겹치지 않습니다.
+  - 결과: 이어 학습해도 unseen의 babble 24개 점수는 모델 하나로는 거의 같았습니다(3.615 → 3.611).
+  - babble 점수를 올린 것은 평균이었습니다(4개 평균 3.642).
+- **고르기 세트는 고정했습니다**: babble 세트를 학습에 더한 뒤에도 기존 세트의 고르기 분할을 그대로 유지했습니다(`--hold_sets`). 그래서 모든 후보를 같은 세트로 비교했습니다.
+- **fresh1 확인**: 6차 3.918 → 7차 3.941(+0.023 ± 0.004, 305개 향상 / 94개 하락). 다만 이 세트는 후보를 비교하면서 세 번 봤습니다.
+
+### 7차 구성
+
+| 가중치 | 출발 모델 | 은닉 | 입력 |
+|---|---|---|---|
+| `e_b.pt` | 6차 제출 후처리망 | 256 | B, X |
+| `e_b_h512.pt` | 은닉 512 모델 | 512 | B, X |
+| `e_b_s1.pt` | seed 1 모델 | 256 | B, X |
+| `e_b_dew.pt` | DeWavLM 특징 모델 | 256 | B, X, DeWavLM(X) 층 4·8·12·16·20·24 가중합 |
+
+- **이어 학습 설정**: 각 모델을 과제 train + remix + 확장 혼합 + babble 3,000개로 lr 1e-4, 최대 12 epoch 동안 이어서 학습했습니다. 고르기 세트 점수가 가장 높은 epoch를 썼습니다.
+- **DeWavLM-Omni**: GAP-URGENet 공개 가중치(WavLM-Large 구조)입니다. 고정해 두고 특징만 뽑습니다. 제출본은 fp16으로 저장했고, 원본 fp32와 출력이 같은 점수(4.4232)임을 확인했습니다.
+
+### Validation 결과: 6차 vs 7차
+
+- 전체: 4.411 → 4.423(+0.013 ± 0.005, 55개 향상 / 11개 하락), SNR 37.66 → 37.67 dB
+- 파일별 값: `evaluation/results/submission-7_validation.csv`. 새로 clone한 저장소에서 `inference.py`로 처리한 결과입니다.
+
 ## 6차: 경로 정리 + flip TTA + PESQ 손실 후처리망 (`inference.py` = `inference_max.py`)
 
 ### 5차에서 바꾼 것과 이유
@@ -130,7 +176,7 @@ python evaluation/eval_pesq.py <clean 폴더> output [파일별.csv]
   - 나머지(`nonspeech_partial`, `nonspeech_approx`, `noisex_*`): `gap_yg`, 템플릿을 뺀 신호에 GAP + 성형 + 후처리망입니다.
 - **Validation 경로별 파일 수**: `cur` 97, `dl+pf` 25, `gap_yg+pf` 42입니다(`--routes`로 확인).
 
-### PESQ 손실 후처리망 (`max/pesqpf.py`, `weights/pesq_postfilter.pt`)
+### PESQ 손실 후처리망 (6차: 1개, 가중치 `weights/pesq_postfilter.pt`는 태그 `submission-6`에 있음)
 
 - **입력**: B = 딥러닝 갈래 출력(GAP + 성형, 16-bit로 저장되는 값과 같음)과 X = Noisy입니다. 둘 다 STFT(512, hop 128, Hann)를 거쳐 log(1 + 10|S|) 특징 257 × 2가 됩니다.
 - **구조**: Linear(514 → 256) + LayerNorm + GELU → 양방향 GRU 2층(은닉 256) → Linear(512 → 257) → g = 2·sigmoid(·) 순서입니다. 파라미터는 2,236,417개입니다.
@@ -299,10 +345,11 @@ Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제�
 ├── inference.py           ★ 6차(최종) 추론 진입점 (inference_max.py를 실행)
 ├── inference_max.py       ★ 템플릿 매칭 → 경로별 처리 → GAP(flip TTA) + 성형 → PESQ 후처리망 → 16-bit 저장
 ├── max_config.json        ★ 경로별 레시피, TTA, 후처리망 경로
-├── max/                   ★ 6차 코드: core.py(성분·레시피), engine.py(GAP·Conformer 실행), pesqpf.py(후처리망), selftmpl.py
+├── max/                   ★ 6·7차 코드: core.py(성분·레시피), engine.py(GAP·Conformer 실행), pesqpf.py(후처리망 평균), selftmpl.py
+│   └── dewavlm/             DeWavLM 특징 추출 (WavLM 코드, 라이선스 포함)
 ├── inference_hybrid.py    5차 추론: 템플릿 매칭 → 경로별 처리(템플릿 차감 / GAP + 성형) → 16-bit 저장
 ├── inference_dl.py        딥러닝만 (4차): Predictor → 성형(tune/best_params.json) → 클리핑 방지 → 16-bit 저장
-├── pesqpost/              후처리망 학습·평가 코드 (train_pf2.py, build_ext.py 등, 작업 폴더 구조 전제)
+├── pesqpost/              후처리망 학습·평가 코드 (train_pf2.py, sel_eval.py, build_ext.py, build_babble.py, build_fresh.py 등, 작업 폴더 구조 전제)
 ├── hybrid/                ★ 템플릿 갈래
 │   ├── bank/                train 세트로 만든 잡음 템플릿 (3조각)
 │   ├── weights/             이득 보정용 Conformer (weights.pt, config.json)
@@ -315,7 +362,8 @@ Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제�
 ├── model/                 TF-GridNet, HybridLoss (GAP-URGENet, ESPnet 라이선스 포함)
 ├── weights/
 │   ├── Predictor.pt         ★ GAP Predictor 가중치 (설정 포함)
-│   └── pesq_postfilter.pt   ★ PESQ 후처리망 가중치
+│   ├── pesqpf/              ★ PESQ 후처리망 4개 (7차)
+│   └── dewavlm/             ★ DeWavLM-Omni fp16 조각 7개
 ├── training/              미세조정 코드와 실험 스크립트 (Exp1–4)
 ├── evaluation/
 │   ├── eval_pesq.py         채점 (PESQ-WB, SNR)
@@ -348,3 +396,5 @@ Predictor를 원본 가중치에서 full fine-tune한 실험 4개입니다. 제�
   - DNS Challenge noise: Hugging Face `humanify/DNS-Noise`, 일부 샤드
   - CHiME-3 배경 잡음: Hugging Face `chimechallenge/chime3-background-noise`, CH1
 - **unknown 평가 세트 잡음**: ESC-50(github.com/karolpiczak/ESC-50), 평가에만 사용했습니다.
+- **DeWavLM-Omni 가중치·코드**: GAP-URGENet 공개 저장소(MIT)입니다. WavLM 코드는 Microsoft(MIT, `max/dewavlm/LICENSE_wavlm`)이고, 특징 추출기는 Cisco 코드(Apache-2.0, `max/dewavlm/LICENSE_pase`)를 고쳐 썼습니다.
+- **babble 보강·fresh1 세트**: Zeroth-Korean train(babble 재료), test(fresh1 음성)입니다.

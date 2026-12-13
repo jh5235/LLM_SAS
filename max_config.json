@@ -1,5 +1,5 @@
 {
- "note": "최종 제출본: 6차 경로(Nonspeech 정확 일치만 템플릿, 나머지 GAP) + flip TTA + PESQ 후처리망(dl, gap_yg)",
+ "note": "7차 제출본: 6차 경로(Nonspeech 정확 일치만 템플릿, 나머지 GAP) + flip TTA + PESQ 후처리망 4개 평균(dl, gap_yg)",
  "tta": {
   "margin": 0,
   "shifts": [
@@ -20,14 +20,37 @@
  "log": [
   "5차: 템플릿 결합",
   "6차: NOISEX·부분 일치는 템플릿 뺀 신호에 GAP, flip TTA",
-  "6차(최종): PESQ 손실 후처리망 추가"
+  "6차(최종): PESQ 손실 후처리망 추가",
+  "7차: 후처리망 4개 평균 (babble 이어 학습, DeWavLM 특징 모델 포함)"
  ],
  "pesq_pf": {
-  "path": "weights/pesq_postfilter.pt",
+  "models": [
+   {
+    "path": "weights/pesqpf/e_b.pt",
+    "hid": 256,
+    "ssl": 0
+   },
+   {
+    "path": "weights/pesqpf/e_b_h512.pt",
+    "hid": 512,
+    "ssl": 0
+   },
+   {
+    "path": "weights/pesqpf/e_b_s1.pt",
+    "hid": 256,
+    "ssl": 0
+   },
+   {
+    "path": "weights/pesqpf/e_b_dew.pt",
+    "hid": 256,
+    "ssl": 2
+   }
+  ],
+  "dewavlm": "weights/dewavlm/DeWavLM-Omni.fp16.pt",
   "apply": [
    "dl",
    "gap_yg"
   ],
-  "source": "pesqpost/train_pf2.py --name e_lam0.3 --train_sets train,remix1,ext1 --lam 0.3 (18번째 epoch)"
+  "source": "pesqpost/train_pf2.py: e_lam0.3·e_h512·e_s1·e_dew(확장 데이터)를 babble 보강 데이터로 이어 학습한 4개 (--init), 고르기 세트로 조합 선택"
  }
 }
